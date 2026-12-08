@@ -28,7 +28,7 @@ Open cloud.unity.com > your project, then:
 1. **Authentication > Identity providers > Username-Password: turn ON.** Until then "Sign Up / Log In with a password" says "Accounts are not switched on yet" and everybody plays as a guest (guest play always works).
 2. **Leaderboards > Create leaderboard** twice:
    * ID `ludovibe_rating`: sort *Descending*, update *Latest score*, no reset.
-   * ID `ludovibe_weekly`: sort *Descending*, update *Best score*, **Reset: weekly, Monday 00:00 UTC** (this is the Weekly Cup). Optionally keep the last few weeks' archives.
+   * ID `ludofight_cup`: sort *Descending*, update *Best score*, **buckets of 30** (cannot be changed later), **Reset: weekly, Monday 00:00 UTC** with **Archive scores on reset** ticked (this is the Weekly Cup; prizes are read from the archive). Versions up to 1.0.4 use the older `ludovibe_weekly` board.
    Until they exist the Leaderboards screen shows "The world leaderboard is not switched on yet"; your own results are still saved and shown, and the Friends tab already works.
 3. Nothing to do for Cloud Save, Lobby/Relay, Friends or Vivox (already working).
 

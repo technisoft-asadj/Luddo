@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.devorbit.ludofight",
+      "sha256_cert_fingerprints": [
+        "DC:19:E5:FC:E4:31:26:65:14:7A:57:ED:D5:08:CA:A6:E9:37:7B:13:CA:4A:F0:21:F6:2E:B8:37:31:9C:E5:BE",
+        "86:6F:6D:E9:99:E3:48:F7:95:C3:CA:28:EC:B6:7C:C7:75:D6:2A:7C:79:D0:05:E7:A0:98:2A:CF:A2:13:B7:80"
+      ]
+    }
+  }
+]

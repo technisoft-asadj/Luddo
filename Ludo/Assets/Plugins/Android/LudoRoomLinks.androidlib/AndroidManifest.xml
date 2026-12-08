@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Room links (see Assets/_Game/Scripts/Core/RoomLink.cs). Kept in its own library because the main
+     AndroidManifest.xml is rewritten by the Facebook SDK; these entries are merged into the game's activity. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.devorbit.ludofight.roomlinks">
+  <application>
+    <activity android:name="com.unity3d.player.UnityPlayerActivity">
+      <!-- the shared web address, verified against /.well-known/assetlinks.json on that site -->
+      <intent-filter android:autoVerify="true">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" android:host="technisoft-asadj.github.io" android:pathPrefix="/ludofight/join" />
+      </intent-filter>
+      <!-- ...and the game's own address, which that web page uses to open the game -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="ludofight" android:host="join" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

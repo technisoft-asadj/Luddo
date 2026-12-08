@@ -37,3 +37,6 @@ MonoBehaviour:
   - id: carnival
     faces: {fileID: 2800000, guid: 535d94c7f3d709c44928f5a5874ef42f, type: 3}
     icon: {fileID: 2800000, guid: 6b530616a19807e48806f691640a285a, type: 3}
+  - id: champion
+    faces: {fileID: 2800000, guid: 5185f59d4481ebf4285b8f0997a03256, type: 3}
+    icon: {fileID: 2800000, guid: f45e96fc5974d1b47a4d3f8d4d7d3ce6, type: 3}

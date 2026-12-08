@@ -76,6 +76,16 @@ namespace Ludo.Core
         public bool IsTeams => Mode == GameMode.TeamUp;
 
         /// <summary>A copy with another mode (the shared rules asset is never changed).</summary>
+        /// <summary>Short games: this many of each player's pawns count as already home when the match starts.</summary>
+        [NonSerialized] public int PawnsAlreadyHome;
+
+        public RulesConfig WithPawnsAlreadyHome(int pawns)
+        {
+            var copy = (RulesConfig)MemberwiseClone();
+            copy.PawnsAlreadyHome = pawns;
+            return copy;
+        }
+
         public RulesConfig WithMode(GameMode mode)
         {
             var copy = (RulesConfig)MemberwiseClone();

@@ -57,6 +57,24 @@ namespace Ludo.Game
 
         float lastExitPress = -10f;
 
+        /// <summary>A pop-up made while the game runs: Back closes it first, like the built ones.</summary>
+        public void RegisterModal(GameObject modal)
+        {
+            var list = new List<GameObject>(modals) { modal };
+            modals = list.ToArray();
+        }
+
+        /// <summary>Is any pop-up on screen? (A native ad is drawn above the game, so it must go away then.)</summary>
+        public bool ModalOpen
+        {
+            get
+            {
+                foreach (var m in modals)
+                    if (m != null && m.activeInHierarchy) return true;
+                return false;
+            }
+        }
+
         /// <summary>The "Quit" button of the quit pop-up.</summary>
         public void ConfirmQuit() => Application.Quit();
 

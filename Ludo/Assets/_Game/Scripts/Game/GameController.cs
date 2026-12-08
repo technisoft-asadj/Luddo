@@ -40,6 +40,10 @@ namespace Ludo.Game
         [SerializeField] int missesBeforeKick = 3;                 // online: this many idle turns in a row and the computer takes the seat
 
         LudoGame game;
+        MatchTracker tracker;                                      // captures, revenge and sixes, for the messages and the titles
+        readonly bool[] matchPointSaid = new bool[4];
+        int revengePaid;                                           // revenge coins given this match (online)
+        const int RevengeCoins = 20, MaxRevengePaid = 3;
         readonly int[] missedTurns = new int[4];                   // idle turns in a row, per player (online)
         float timerStart;                                          // when the current time limit began
         bool timerActive;                                          // a human's time limit is running (online only)
@@ -135,6 +139,7 @@ namespace Ludo.Game
             dice.Cancel();                                            // a throw from the abandoned match must not tumble over the new one
             playerCount = players;
             activeRules = rules.Rules.WithMode(GameSession.Mode);
+            if (GameSession.TwoPawns && link == null) activeRules = activeRules.WithPawnsAlreadyHome(2);
             seatPlan = SeatPlanFor(players);
             int mine = LocalPlayer();
             // online the colours stay with the players (the same on every phone) and the whole picture turns with the table
@@ -166,6 +171,13 @@ namespace Ludo.Game
                 if (slot.isAi) ais[p] = AiFactory.Create(slot.difficulty, Environment.TickCount + p);   // same engine, same legal moves as a human
                 hud.SetBadge(game.State.SeatOf(p), GameSession.NameOf(slot, p), GameSession.SubtitleOf(slot, game.State.SeatOf(p), MySeat()), GameSession.AvatarOf(slot, p), GameSession.FlagOf(slot));
             }
+            Track(game);
+            WatchMissions(game);
+            ApplyLooks();
+            revengePaid = 0;
+            huntPaid = 0;
+            for (int i = 0; i < matchPointSaid.Length; i++) matchPointSaid[i] = false;
+            MatchFx.Heartbeat(false);
             board.Bind(game);
             hud.HideResult();
             Ludo.Services.GameAnalytics.LogMatchStarted(GameSession.ModeName(GameSession.Mode), link != null ? GameSession.MatchType : Ludo.Services.GameAnalytics.TypeOffline, players);
@@ -176,6 +188,122 @@ namespace Ludo.Game
         }
 
         void OnDestroy() { SeatStyle.Turn = 0; AdsService.SetInGame(false); }                    // the menus use the plain colours
+
+        int huntPaid;
+
+        void Track(LudoGame match)
+        {
+            tracker = new MatchTracker();
+            tracker.Attach(match);
+        }
+
+        string LookOf(int player)
+        {
+            var slot = player < slots.Length ? slots[player] : PlayerSlot.Human;
+            return slot.isAi ? "" : slot.isRemote ? slot.look ?? "" : GameSettings.Look;
+        }
+
+        /// <summary>Everybody's pawns, effects and frames, and this phone's board colour. Call before the board is bound.</summary>
+        void ApplyLooks()
+        {
+            var looks = new string[playerCount];
+            for (int p = 0; p < playerCount; p++)
+            {
+                looks[p] = LookOf(p);
+                hud.SetBadgeFrame(game.State.SeatOf(p), Looks.Worn(looks[p], LookKind.Frame));
+            }
+            board.SetLooks(looks, Looks.Worn(GameSettings.Look, LookKind.Board));
+        }
+
+        /// <summary>The one person this phone's daily missions belong to (-1 in pass-and-play, where nobody in particular is "me").</summary>
+        int MissionPlayer()
+        {
+            if (link != null) return LocalPlayer();
+            int people = 0;
+            for (int p = 0; p < slots.Length && p < playerCount; p++) if (!slots[p].isAi) people++;
+            return people == 1 ? FirstHuman() : -1;
+        }
+
+        /// <summary>Attached AFTER any replay of a resumed match, so nothing is counted twice.</summary>
+        void WatchMissions(LudoGame match)
+        {
+            match.Rolled += roll =>
+            {
+                if (roll.Value == 6 && roll.Player == MissionPlayer()) MissionLog.Record(MissionKind.RollSix);
+            };
+            match.Moved += move =>
+            {
+                if (move.Move.Player != MissionPlayer()) return;
+                MissionLog.Record(MissionKind.Capture, move.Captured.Length);
+                if (move.ReachedHome) MissionLog.Record(MissionKind.BringHome);
+                if (tracker.LastWasRevenge) MissionLog.Record(MissionKind.Revenge);
+            };
+        }
+
+        void OnCapture(int player, MoveResult result)
+        {
+            bool revenge = tracker.LastWasRevenge;
+            hud.ShowToast(revenge ? ToastKind.Revenge : ToastKind.Captured, 1.1f);
+            if (link == null) return;
+            if (revenge && IsLocalHuman(player) && revengePaid < MaxRevengePaid)
+            {
+                revengePaid++;
+                GameSession.Settler?.AddBonusCoins(RevengeCoins);         // paid with the match result
+            }
+            if (link != null && IsLocalHuman(player) && huntPaid < WeekendEvents.CaptureCap && WeekendEvents.IsOn(WeekendKind.CaptureHunt, DateTime.UtcNow))
+            {
+                huntPaid++;
+                GameSession.Settler?.AddBonusCoins(WeekendEvents.CaptureCoins);
+            }
+            int victim = result.Captured[0].Player;
+            GameSession.Captured?.Invoke(IsLocalHuman(player), slots[victim].isAi ? "" : slots[victim].onlineId, slots[player].isAi ? "" : slots[player].onlineId);
+        }
+
+        /// <summary>Tension: the heartbeat plays while anybody could finish the match with one more pawn.</summary>
+        void CheckMatchPoint()
+        {
+            bool any = false;
+            for (int p = 0; p < playerCount; p++)
+            {
+                if (!MatchTracker.OnMatchPoint(game.State, Rules, p)) continue;
+                any = true;
+                if (matchPointSaid[p]) continue;
+                matchPointSaid[p] = true;
+                if (Rules.Mode != GameMode.Blitz) hud.ShowToast(ToastKind.MatchPoint, 1.2f);
+            }
+            MatchFx.Heartbeat(any);
+        }
+
+        /// <summary>The seat of an online player (-1 when they are not at this table).</summary>
+        public int SeatOfOnlineId(string id)
+        {
+            if (game == null || string.IsNullOrEmpty(id)) return -1;
+            for (int p = 0; p < playerCount; p++)
+                if (slots[p].onlineId == id) return game.State.SeatOf(p);
+            return -1;
+        }
+
+        /// <summary>The other people at an online table as (online ID, name).</summary>
+        public void GetOtherPlayers(string myId, List<KeyValuePair<string, string>> into)
+        {
+            into.Clear();
+            if (game == null) return;
+            for (int p = 0; p < playerCount; p++)
+                if (!slots[p].isAi && !string.IsNullOrEmpty(slots[p].onlineId) && slots[p].onlineId != myId)
+                    into.Add(new KeyValuePair<string, string>(slots[p].onlineId, GameSession.NameOf(slots[p], p)));
+        }
+
+        /// <summary>"Hunter: Ali    Lucky: Sara" for the result screen.</summary>
+        string AwardLines()
+        {
+            var lines = new System.Text.StringBuilder();
+            foreach (var a in tracker.Awards(playerCount))
+            {
+                if (lines.Length > 0) lines.Append('\n');
+                lines.Append(a.Title).Append(": ").Append(GameSession.NameOf(slots[a.Player], a.Player));
+            }
+            return lines.ToString();
+        }
 
         int[] seatPlan;                                            // board seat of each player, fixed for the whole match
 
@@ -263,7 +391,8 @@ namespace Ludo.Game
             }
             else
             {
-                hud.AlignAutoButton(new Vector2(0f, dicePosition.y), false);
+                // not when it already sits beside my slot: following the dice would put it on the other players' slots
+                if (!autoBesideSlot) hud.AlignAutoButton(new Vector2(0f, dicePosition.y), false);
                 PlaceChatPreview(dicePosition.y + padHalf + 0.25f, false);
             }
         }
@@ -511,7 +640,9 @@ namespace Ludo.Game
             StopTimer();
             queuedDice = new QueuedDiceSource();
             game = new LudoGame(seatPlan, Rules, queuedDice);
+            Track(game);                                                 // before the replay, so the counts are complete
             RollResult waiting = MatchReplay.Apply(game, queuedDice, story.history);    // a roll whose pick has not been announced yet, or null
+            WatchMissions(game);
             board.Bind(game);                                            // pawns straight to where the story ended
             foreach (int gone in story.takenOver) ApplyTakeover(gone);
             if (leftForInactivity) return;                               // my own seat was given away while I was gone
@@ -657,8 +788,9 @@ namespace Ludo.Game
                     MoveResult result = game.Play(chosen);
                     Log("moved token " + chosen.Token + " " + chosen.From + "->" + chosen.To + " with " + chosen.Roll + " captured=" + result.Captured.Length + " extra=" + result.ExtraTurn + " more=" + result.MoreMoves);
                     hud.ShowPendingRolls(game.PendingRolls, seat);
-                    if (result.Captured.Length > 0) hud.ShowToast(ToastKind.Captured, 1.1f);
+                    if (result.Captured.Length > 0) OnCapture(player, result);
                     yield return new WaitWhile(() => board.IsAnimating);
+                    if (!result.GameWon) CheckMatchPoint();
 
                     // the move is finished and the turn is about to pass: a short window to take it back
                     if (mine && !result.GameWon && !result.MoreMoves && undosLeft > 0)
@@ -686,6 +818,7 @@ namespace Ludo.Game
             ending = true;
             State = FlowState.GameOver;
             StopTimer();
+            MatchFx.Heartbeat(false);
             hud.SetStatus("");
             PlayerSlot winnerSlot = winner < slots.Length ? slots[winner] : PlayerSlot.Human;
             int partner = TeamPartner(winner);
@@ -710,6 +843,14 @@ namespace Ludo.Game
             Ludo.Services.GameAnalytics.LogMatchCompleted((teams ? mineWon : IsLocalHuman(winner)) ? "win" : "loss");
             hud.ShowResult(title, SeatStyle.Colors[game.State.SeatOf(winner)], GameSession.AvatarOf(winnerSlot, winner), summary,
                 teams ? mineWon : IsLocalHuman(winner), byForfeit, GameSession.FlagOf(winnerSlot));
+            hud.ShowAwards(AwardLines(), title);
+            if (GameSession.Knockout) KnockoutLog.Finished(winner == FirstHuman());
+            int missionPlayer = MissionPlayer();
+            if (missionPlayer >= 0)
+            {
+                MissionLog.Record(MissionKind.Play);
+                if (missionPlayer == winner || missionPlayer == partner) MissionLog.Record(MissionKind.Win);
+            }
         }
 
         /// <summary>The board seat of the person holding this phone (-1 in an offline pass-and-play game).</summary>
@@ -1186,8 +1327,18 @@ namespace Ludo.Game
                     hud.SetStatus("Connection lost - reconnecting... " + Mathf.CeilToInt(link.ReconnectSecondsLeft) + "s");
                     yield return null;
                 }
-                if (link.HostGone && !ending && LocalPlayer() >= 0)      // the room is gone while my own connection works: the host left, I win by forfeit
+                if (link.HostGone && !ending && LocalPlayer() >= 0)      // the room is gone while my own connection works: the host left
                 {
+                    int people = 0;
+                    for (int p = 0; p < slots.Length && p < playerCount; p++) if (!slots[p].isAi) people++;
+                    if (MatchReplay.HostLeftCancels(people))             // others are still at the table: nobody wins, nothing is charged
+                    {
+                        Log("the host left with " + people + " people at the table: match cancelled");
+                        GameSession.Settler?.Void();
+                        State = FlowState.GameOver;
+                        hud.ShowEnded("Host left\nMatch cancelled");
+                        yield break;
+                    }
                     Log("the host left: win by forfeit");
                     yield return FinishMatch(LocalPlayer(), true);
                     yield break;

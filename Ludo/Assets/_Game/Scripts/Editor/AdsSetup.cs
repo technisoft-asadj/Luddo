@@ -84,6 +84,10 @@ namespace Ludo.EditorTools
                     throw new BuildFailedException("AdsConfig: Banner ad unit ID looks wrong. It must look like ca-app-pub-1234567890123456/1234567890 (with a /).");
                 if (!string.IsNullOrWhiteSpace(config.androidRewardedId) && !AdsConfig.LooksLikeAdUnitId(config.androidRewardedId))
                     throw new BuildFailedException("AdsConfig: Rewarded ad unit ID looks wrong. It must look like ca-app-pub-1234567890123456/1234567890 (with a /).");
+                if (!string.IsNullOrWhiteSpace(config.androidRewardedInterstitialId) && !AdsConfig.LooksLikeAdUnitId(config.androidRewardedInterstitialId))
+                    throw new BuildFailedException("AdsConfig: Rewarded interstitial ad unit ID looks wrong. It must look like ca-app-pub-1234567890123456/1234567890 (with a /).");
+                if (!string.IsNullOrWhiteSpace(config.androidNativeId) && !AdsConfig.LooksLikeAdUnitId(config.androidNativeId))
+                    throw new BuildFailedException("AdsConfig: Native ad unit ID looks wrong. It must look like ca-app-pub-1234567890123456/1234567890 (with a /).");
                 Debug.Log("[Ludo] Building with REAL ads. Never tap your own ads while testing.");
             }
             else

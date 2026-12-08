@@ -66,6 +66,8 @@ namespace Ludo.Game
             if (s.RankUp) banner += "RANK UP!  " + s.TierAfter.ToUpperInvariant();
             else if (s.RankDown) banner += "RANK DOWN  " + s.TierAfter.ToUpperInvariant();
             if (s.LevelUp) banner += (banner.Length > 0 ? "\n" : "") + "LEVEL UP!  " + s.LevelAfter;
+            if (s.StreakCoins > 0) banner += (banner.Length > 0 ? "\n" : "") + s.Streak + " WINS IN A ROW!  +" + s.StreakCoins;
+            if (s.BreakerCoins > 0) banner += (banner.Length > 0 ? "\n" : "") + "STREAK BREAKER!  +" + s.BreakerCoins;
             bannerText.text = banner;
             bannerText.color = s.RankDown && !s.LevelUp ? Loss : Neutral;
             bannerText.gameObject.SetActive(banner.Length > 0);
@@ -92,7 +94,7 @@ namespace Ludo.Game
             if (bannerText.gameObject.activeSelf)
             {
                 bannerText.rectTransform.anchoredPosition = new Vector2(0f, y - 10f);
-                y -= 125f;
+                y -= 60f + 33f * bannerText.text.Split('\n').Length;
             }
             var card = (RectTransform)transform;
             float height = Mathf.Max(260f, -y + 30f);

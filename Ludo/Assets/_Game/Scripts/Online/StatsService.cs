@@ -34,6 +34,17 @@ namespace Ludo.Online
         public int chestAt;                     // Chest.Stamp of the last free chest opened (0 = never)
         public string diceSkin = "";            // the dice design in use ("" = the default Classic)
         public string diceOwned = "";           // ids of the designs bought with coins (level/rank ones open by themselves)
+        public int rankedStreak;                // ranked wins in a row (the flame and the streak coins)
+        public int missionDay;                  // the day the claimed mask below belongs to
+        public int missionClaimed;              // Missions bit mask
+        public string lastWeekId = "";          // the week before the current one, for the friends league
+        public int lastWeekPoints;
+        public int knockoutDay;                 // the day the knockout prize was last collected
+        public string cupPaid = "";             // the last finished Weekly Cup whose prize was collected
+        public string looksOwned = "";          // collectables bought (see Ludo.Core.Looks)
+        public string looksWorn = "";           // the look string in use
+        public string referredBy = "";          // the friend who invited this new player ("" = nobody)
+        public string invitePaid = "";          // friends whose invite reward was already collected
 
         /// <summary>The dice design this player actually rolls with (falls back to Classic if the chosen one is not theirs).</summary>
         public string EquippedDice => DiceSkins.Equipped(string.IsNullOrEmpty(diceSkin) ? DiceSkins.Default : diceSkin, Level, rating, diceOwned);
@@ -246,7 +257,8 @@ namespace Ludo.Online
             if (ranked)
             {
                 await LeaderboardService.PostAsync(LeaderboardService.RatingBoard, Mine.rating);
-                await LeaderboardService.PostAsync(LeaderboardService.WeeklyBoard, Mine.weeklyPoints);
+                if (Mine.weekId == WeeklyCup.WeekId(DateTime.UtcNow))      // last week's points must not start the new board
+                    await LeaderboardService.PostAsync(LeaderboardService.WeeklyBoard, Mine.weeklyPoints);
             }
             return true;
         }
@@ -266,6 +278,7 @@ namespace Ludo.Online
             Mine.country = GameSettings.Country;
             Loaded = true;
             GameSettings.DiceSkin = Mine.EquippedDice;           // signing in on another phone brings the chosen dice along
+            GameSettings.Look = Mine.looksWorn ?? "";
             if (!Mine.starter)                                   // a new profile: the starter coins, once
             {
                 Mine.starter = true;
@@ -342,6 +355,141 @@ namespace Ludo.Online
             return Chest.AdCoins;
         }
 
+        /// <summary>Coins earned by watching the ad offered after a match.</summary>
+        public static async Task AddCoinsAsync(int coins)
+        {
+            if (!Loaded || coins <= 0) return;
+            Mine.coins += coins;
+            Changed?.Invoke();
+            await SaveMineAsync();
+        }
+
+        /// <summary>Pay coins for something small (a reaction). False when the profile is not loaded or there are too few.</summary>
+        public static async Task<bool> SpendAsync(int coins)
+        {
+            if (!Loaded || coins <= 0 || Mine.coins < coins) return false;
+            Mine.coins -= coins;
+            Changed?.Invoke();
+            await SaveMineAsync();
+            return true;
+        }
+
+        // ---------- daily missions and the Weekly Cup prize ----------
+
+        public static int MissionsClaimed => Loaded && Mine.missionDay == MissionLog.Today ? Mine.missionClaimed : 0;
+
+        /// <summary>Claim a finished mission (0-2) or the bonus chest (Missions.ChestBit). Returns the coins added.</summary>
+        public static async Task<int> ClaimMissionAsync(int index)
+        {
+            await LoadMineAsync();
+            if (!Loaded) return 0;
+            int day = MissionLog.Today, mask = MissionsClaimed;
+            if (index < 0 || index > Missions.ChestBit || Missions.IsClaimed(mask, index)) return 0;
+            int coins;
+            if (index == Missions.ChestBit)
+            {
+                if (!Missions.AllClaimed(mask)) return 0;
+                coins = Missions.ChestCoins;
+            }
+            else
+            {
+                var mission = Missions.For(day)[index];
+                if (MissionLog.Progress()[index] < mission.Target) return 0;
+                coins = mission.Coins;
+            }
+            Mine.missionDay = day;
+            Mine.missionClaimed = mask | (1 << index);
+            Mine.coins += coins;
+            Changed?.Invoke();
+            await SaveMineAsync();
+            return coins;
+        }
+
+        /// <summary>Pay a finished Weekly Cup once. False when it was already paid or the place wins nothing.</summary>
+        public static async Task<bool> PayCupAsync(string versionId, int place)
+        {
+            if (!Loaded || Mine.cupPaid == versionId) return false;
+            Mine.cupPaid = versionId;
+            int coins = CupPrizes.CoinsFor(place);
+            Mine.coins += coins;
+            if (place == 1) Mine.diceOwned = DiceSkins.Add(Mine.diceOwned, CupPrizes.WinnerDice);
+            Changed?.Invoke();
+            bool saved = await SaveMineAsync();
+            return saved && coins > 0;
+        }
+
+        /// <summary>Collect a won knockout cup. One prize a day; a second cup the same day is for the fun of it.</summary>
+        public static async Task<int> ClaimKnockoutAsync()
+        {
+            await LoadMineAsync();
+            if (!Loaded || !KnockoutLog.PrizeWaiting) return 0;
+            int today = MissionLog.Today;
+            KnockoutLog.PrizeWaiting = false;
+            if (Mine.knockoutDay == today) return 0;
+            Mine.knockoutDay = today;
+            Mine.coins += Knockout.PrizeCoins;
+            Changed?.Invoke();
+            await SaveMineAsync();
+            return Knockout.PrizeCoins;
+        }
+
+        // ---------- collectables ----------
+
+        /// <summary>Wear a collectable, buying it first when needed. False when it cannot be afforded or the profile is not loaded.</summary>
+        public static async Task<bool> UseLookAsync(LookKind kind, string id)
+        {
+            await LoadMineAsync();
+            if (!Loaded || !Looks.TryGet(kind, id, out var item)) return false;
+            if (!Looks.IsOwned(Mine.looksOwned, kind, id))
+            {
+                if (Mine.coins < item.Price) return false;
+                Mine.coins -= item.Price;
+                Mine.looksOwned = Looks.Add(Mine.looksOwned, kind, id);
+            }
+            Mine.looksWorn = Looks.Wear(Mine.looksWorn, kind, id);
+            GameSettings.Look = Mine.looksWorn;
+            Changed?.Invoke();
+            await SaveMineAsync();
+            return true;
+        }
+
+        // ---------- invite a friend ----------
+
+        public const int InviteCoins = 500;
+        public const int InviteCap = 20;
+        const int NewPlayerGames = 3;
+
+        /// <summary>
+        /// Both sides of an invitation, with no server: a NEW player remembers the first friend they connect with and gets coins;
+        /// the friend later finds their own name there (once that player has finished a match) and gets the same. Returns coins added.
+        /// </summary>
+        public static async Task<int> CheckInvitesAsync(IReadOnlyList<string> friendIds)
+        {
+            if (!Loaded || friendIds == null || friendIds.Count == 0) return 0;
+            int added = 0;
+            if (string.IsNullOrEmpty(Mine.referredBy) && Mine.games < NewPlayerGames)
+            {
+                Mine.referredBy = friendIds[0];
+                added += InviteCoins;
+            }
+            var paid = new List<string>((Mine.invitePaid ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+            foreach (var id in friendIds)
+            {
+                if (paid.Count >= InviteCap) break;
+                if (paid.Contains(id) || id == Mine.referredBy) continue;
+                var friend = await LoadOfAsync(id);
+                if (friend == null || friend.referredBy != OnlineService.PlayerId || friend.games < 1) continue;
+                paid.Add(id);
+                added += InviteCoins;
+            }
+            if (added == 0) return 0;
+            Mine.invitePaid = string.Join(",", paid);
+            Mine.coins += added;
+            Changed?.Invoke();
+            await SaveMineAsync();
+            return added;
+        }
+
         // ---------- dice collection ----------
 
         /// <summary>
@@ -396,10 +544,11 @@ namespace Ludo.Online
             if (!o.Ranked) return;
             s.rankedGames++;
             if (o.Won) s.rankedWins++;
+            s.rankedStreak = o.Won ? s.rankedStreak + 1 : 0;
             s.rating = RewardRules.ApplyRank(s.rating, o.rankChange);
 
             string week = WeeklyCup.WeekId(utcNow);
-            if (s.weekId != week) { s.weekId = week; s.weeklyPoints = 0; }       // a new week: the Weekly Cup starts from zero
+            if (s.weekId != week) { s.lastWeekId = s.weekId; s.lastWeekPoints = s.weeklyPoints; s.weekId = week; s.weeklyPoints = 0; }       // a new week: the Weekly Cup starts from zero
             if (o.result == ResultKind.Win || o.result == ResultKind.Loss) s.weeklyPoints += WeeklyCup.PointsFor(o.Won);   // leaving a match earns nothing
         }
     }

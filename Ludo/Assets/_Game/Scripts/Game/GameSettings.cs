@@ -16,6 +16,21 @@ namespace Ludo.Game
         const string CountryKey = "ludo.country";
         const string DiceSkinKey = "ludo.dice";
         const string CountryAskedKey = "ludo.country.asked";
+        const string ReminderKey = "ludo.reminder";
+        const string LookKey = "ludo.look";
+
+        /// <summary>The collectables chosen on this phone (see Ludo.Core.Looks), readable without the online layer.</summary>
+        public static string Look
+        {
+            get => PlayerPrefs.GetString(LookKey, "");
+            set
+            {
+                if (value == Look) return;
+                PlayerPrefs.SetString(LookKey, value ?? "");
+                PlayerPrefs.Save();
+                Changed?.Invoke();
+            }
+        }
 
         /// <summary>Raised after music, effects or vibration settings change.</summary>
         public static event System.Action Changed;
@@ -36,6 +51,13 @@ namespace Ludo.Game
         {
             get => PlayerPrefs.GetInt(VibrationKey, 1) == 1;
             set { PlayerPrefs.SetInt(VibrationKey, value ? 1 : 0); PlayerPrefs.Save(); Changed?.Invoke(); }
+        }
+
+        /// <summary>One notification a day when the player has been away (Settings > Daily reminder).</summary>
+        public static bool Reminder
+        {
+            get => PlayerPrefs.GetInt(ReminderKey, 1) == 1;
+            set { PlayerPrefs.SetInt(ReminderKey, value ? 1 : 0); PlayerPrefs.Save(); Changed?.Invoke(); }
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -66,6 +88,7 @@ namespace Ludo.Game
         public static void ResetPlayer(int index)
         {
             PlayerPrefs.DeleteKey(NameKey + index);
+            if (index == 0) PlayerPrefs.DeleteKey(LookKey);
             PlayerPrefs.DeleteKey(AvatarKey + index);
             if (index == 0) { PlayerPrefs.DeleteKey(CountryKey); PlayerPrefs.DeleteKey(CountryAskedKey); }
             PlayerPrefs.Save();

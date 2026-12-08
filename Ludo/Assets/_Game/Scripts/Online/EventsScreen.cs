@@ -26,6 +26,8 @@ namespace Ludo.Online
         void OnEnable()
         {
             StatsService.Changed += Refresh;
+            // a brand-new guest is not signed in yet (that used to wait for Play Online or the next launch)
+            if (!StatsService.Loaded && OnlineService.HasChosenLogin) _ = StatsService.LoadMineAsync();
             Refresh();
         }
 
@@ -50,7 +52,11 @@ namespace Ludo.Online
             // still tappable when already claimed (opens the calendar to show the countdown), just tinted so it no
             // longer looks like there is something ready to collect
             if (dailyActionButton != null && dailyActionButton.targetGraphic != null)
-                dailyActionButton.targetGraphic.color = daily ? Color.white : new Color(1f, 1f, 1f, 0.55f);
+            {
+                var colour = dailyActionButton.targetGraphic.color;      // keep the button's own colour, only fade it
+                colour.a = daily ? 1f : 0.55f;
+                dailyActionButton.targetGraphic.color = colour;
+            }
 
             bool chest = ChestPanel.Claimable;
             if (chestState != null)
@@ -64,7 +70,8 @@ namespace Ludo.Online
                 var left = WeeklyCup.TimeLeft(System.DateTime.UtcNow);
                 cupState.text = !loaded ? "Connecting..."
                     : "Ends in " + (left.Days > 0 ? left.Days + "d " + left.Hours + "h" : left.Hours + "h " + left.Minutes + "m")
-                      + "   ·   " + StatsService.Mine.weeklyPoints + " pts";
+                      + "   ·   " + StatsService.Mine.weeklyPoints + " pts"
+                      + (CupService.Standing.Length > 0 ? "\n" + CupService.Standing : "");
             }
         }
     }

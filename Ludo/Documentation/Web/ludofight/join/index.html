@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Join my Ludo Fight room</title>
+<meta property="og:title" content="Join my Ludo Fight room">
+<meta property="og:description" content="Tap to play Ludo with me.">
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: linear-gradient(#3f7ddb, #161a63); color: #fff; font-family: system-ui, sans-serif; text-align: center; }
+  main { width: min(92vw, 420px); background: #1b2f73; border-radius: 28px; padding: 28px 22px; box-shadow: 0 10px 0 #0e1a4a; }
+  h1 { margin: 0 0 6px; font-size: 30px; }
+  p { margin: 8px 0; color: #cfe0ff; }
+  .code { font-size: 44px; font-weight: 800; letter-spacing: 8px; color: #ffd426; margin: 12px 0 18px; }
+  a { display: block; margin-top: 14px; padding: 16px; border-radius: 18px; font-size: 22px; font-weight: 700; text-decoration: none; color: #fff; }
+  .open { background: #38cc55; box-shadow: 0 6px 0 #1e8a34; }
+  .get { background: #3391ff; box-shadow: 0 6px 0 #1c5fb8; font-size: 18px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ludo Fight</h1>
+  <div id="room">
+    <p>Your friend is waiting in room</p>
+    <div class="code" id="code"></div>
+    <a class="open" id="open" href="#">Join the room</a>
+    <p>If the game does not open the room, open Ludo Fight, tap Play with Friends, then Join Room and type the code.</p>
+  </div>
+  <p id="bad" hidden>This link has no room code. Ask your friend to share it again.</p>
+  <a class="get" href="https://play.google.com/store/apps/details?id=com.devorbit.ludofight">Get Ludo Fight on Google Play</a>
+</main>
+<script>
+  var code = (new URLSearchParams(location.search).get('c') || '').toUpperCase();
+  if (/^[A-Z0-9]{4,12}$/.test(code)) {
+    document.getElementById('code').textContent = code;
+    var store = 'https://play.google.com/store/apps/details?id=com.devorbit.ludofight';
+    document.getElementById('open').href = 'intent://join?c=' + code +
+      '#Intent;scheme=ludofight;package=com.devorbit.ludofight;S.browser_fallback_url=' + encodeURIComponent(store) + ';end';
+  } else {
+    document.getElementById('room').hidden = true;
+    document.getElementById('bad').hidden = false;
+  }
+</script>
+</body>
+</html>

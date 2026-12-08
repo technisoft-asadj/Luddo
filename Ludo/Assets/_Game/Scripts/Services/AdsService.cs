@@ -40,6 +40,19 @@ namespace Ludo.Services
 
         Action pendingContinue;                // what to do once the ad closes
         Coroutine watchdog;
+        int adSlotsUsed;                       // ad breaks after a match so far: the two kinds take turns
+
+        RewardedInterstitialAd coinAd;         // "watch for coins", offered between matches
+        bool loadingCoinAd;
+        int coinAdFailures;
+        bool coinAdPaid;
+
+        NativeOverlayAd native;                // the small ad on the Events screen
+        bool loadingNative;
+        int nativeFailures;
+        float nativeLoadedAt;
+        bool nativeShown;
+        bool nativeRendered;
 
         BannerView banner;                     // the banner (created on first use, then only hidden/shown): main menu and games
         bool bannerWanted;                     // is the main menu (or a game) on screen right now?
@@ -55,6 +68,10 @@ namespace Ludo.Services
         DateTime? leftAt;                      // when the app went to the background
         float lastAppOpenShown = -9999f;
         static int appOpenBlockers;            // rooms and games raise this so no ad appears over them
+
+        /// <summary>Set by the online code: can coins be added right now, and add them.</summary>
+        public static Func<bool> CanPayCoins;
+        public static Action<int> PayCoins;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { instance = null; appOpenBlockers = 0; inGame = false; }
@@ -100,6 +117,57 @@ namespace Ludo.Services
             instance.TryShow(onContinue);
         }
 
+        /// <summary>
+        /// Is this ad break a "watch for coins" one? Then ask the player first (Google's rule for this kind of ad): call
+        /// ShowCoinAd when they agree, SkipCoinAd when they say no.
+        /// </summary>
+        public static bool CoinAdOfferDue
+        {
+            get
+            {
+                if (instance == null || !instance.config.showCoinAd || instance.pendingContinue != null) return false;
+                if (instance.coinAd == null || !instance.coinAd.CanShowAd() || !AdPolicy.IsCoinAdTurn(instance.adSlotsUsed)) return false;
+                if (CanPayCoins == null || !CanPayCoins()) return false;
+                return AdPolicy.ShouldShow(instance.config, instance.gamesFinished, instance.gamesSinceLastAd,
+                    Time.realtimeSinceStartup - instance.lastAdTime);
+            }
+        }
+
+        public static int CoinAdReward => instance != null ? instance.config.coinAdReward : 0;
+
+        /// <summary>The player agreed. 'onContinue' is called exactly once, after the ad closes.</summary>
+        public static void ShowCoinAd(Action onContinue)
+        {
+            if (instance == null || instance.coinAd == null || !instance.coinAd.CanShowAd() || instance.pendingContinue != null)
+            {
+                onContinue?.Invoke();
+                return;
+            }
+            instance.ShowCoinAdNow(onContinue);
+        }
+
+        /// <summary>The player said no thanks: no ad at all this time.</summary>
+        public static void SkipCoinAd()
+        {
+            if (instance != null) instance.UseAdSlot();
+        }
+
+        /// <summary>
+        /// Put the native ad in an empty strip of the screen, given in screen pixels counted from the TOP. Nothing is shown
+        /// if the strip is too small. Safe to call every frame; HideNative takes it away.
+        /// </summary>
+        public static void ShowNative(float topPx, float bottomPx)
+        {
+            if (instance != null) instance.PlaceNative(topPx, bottomPx);
+        }
+
+        public static void HideNative()
+        {
+            if (instance == null || !instance.nativeShown) return;
+            instance.nativeShown = false;
+            instance.native?.Hide();
+        }
+
         /// <summary>Is a rewarded ad loaded and ready to show right now?</summary>
         public static bool RewardedReady => instance != null && instance.sdkStarted && instance.rewarded != null && instance.rewarded.CanShowAd();
 
@@ -133,9 +201,21 @@ namespace Ludo.Services
         }
 
         /// <summary>Height in pixels the banner takes at the bottom of the screen right now (0 when there is none showing).</summary>
-        public static int BannerReservePx =>
-            instance != null && inGame && instance.bannerWanted && instance.bannerLoaded && instance.banner != null
-                ? Mathf.RoundToInt(instance.banner.GetHeightInPixels()) : 0;
+        public static int BannerReservePx
+        {
+            get
+            {
+                if (instance == null || !inGame || !instance.bannerWanted || !instance.bannerLoaded || instance.banner == null) return 0;
+                try { return Mathf.RoundToInt(instance.banner.GetHeightInPixels()); }
+                catch (MissingReferenceException)       // Editor only: the stand-in banner went away with the old scene
+                {
+                    instance.banner = null;
+                    instance.bannerLoaded = false;
+                    instance.ApplyBanner();             // make a new one
+                    return 0;
+                }
+            }
+        }
 
         /// <summary>The phone's safe area minus the banner at the bottom: the part of the screen a game's controls may use.</summary>
         public static Rect UsableArea
@@ -201,6 +281,8 @@ namespace Ludo.Services
             if (sdkStarted) return;
             sdkStarted = true;
 
+            MobileAds.RaiseAdEventsOnUnityMainThread = true;     // the callbacks below use Unity, so they must run on its thread
+
             // family-friendly content only; ads are still personalised or not according to the player's consent choice
             MobileAds.SetRequestConfiguration(new RequestConfiguration { MaxAdContentRating = MaxAdContentRating.PG });
             MobileAds.Initialize(status =>
@@ -209,6 +291,8 @@ namespace Ludo.Services
                 LoadInterstitial();
                 LoadRewarded();
                 LoadAppOpen();
+                LoadCoinAd();
+                LoadNative();
                 ApplyBanner();      // the main menu may already be waiting for its banner
             });
         }
@@ -437,8 +521,7 @@ namespace Ludo.Services
             }
 
             pendingContinue = onContinue ?? (() => { });
-            gamesSinceLastAd = 0;
-            lastAdTime = Time.realtimeSinceStartup;
+            UseAdSlot();
             watchdog = StartCoroutine(WatchdogRoutine());
             interstitial.Show();
         }
@@ -461,6 +544,129 @@ namespace Ludo.Services
             watchdog = null;
             Debug.LogWarning("[Ludo] Interstitial did not report closing; continuing anyway.");
             Continue();
+        }
+
+        void UseAdSlot()
+        {
+            adSlotsUsed++;
+            gamesSinceLastAd = 0;
+            lastAdTime = Time.realtimeSinceStartup;
+        }
+
+        // ---------- the "watch for coins" ad (rewarded interstitial) ----------
+
+        void LoadCoinAd()
+        {
+            if (!config.showCoinAd || loadingCoinAd || coinAd != null) return;
+            loadingCoinAd = true;
+            RewardedInterstitialAd.Load(config.RewardedInterstitialId, new AdRequest(), (ad, error) =>
+            {
+                loadingCoinAd = false;
+                if (error != null || ad == null)
+                {
+                    coinAdFailures++;
+                    Debug.LogWarning("[Ludo] Coin ad failed to load: " + (error != null ? error.GetMessage() : "no ad"));
+                    StartCoroutine(RetryLater(coinAdFailures, LoadCoinAd));
+                    return;
+                }
+                coinAdFailures = 0;
+                coinAd = ad;
+                Debug.Log("[Ludo] Coin ad loaded and ready.");
+                ad.OnAdFullScreenContentClosed += EndCoinAd;
+                ad.OnAdFullScreenContentFailed += adError =>
+                {
+                    Debug.LogWarning("[Ludo] Coin ad failed to show: " + adError.GetMessage());
+                    EndCoinAd();
+                };
+            });
+        }
+
+        void ShowCoinAdNow(Action onContinue)
+        {
+            pendingContinue = onContinue ?? (() => { });
+            UseAdSlot();
+            coinAdPaid = false;
+            watchdog = StartCoroutine(WatchdogRoutine());
+            GameAnalytics.LogRewardedAdStarted("after_match");
+            coinAd.Show(reward =>
+            {
+                if (coinAdPaid) return;         // counts once, even if reported twice
+                coinAdPaid = true;
+                GameAnalytics.LogRewardedAdCompleted("after_match");
+                PayCoins?.Invoke(config.coinAdReward);
+            });
+        }
+
+        void EndCoinAd()
+        {
+            if (coinAd != null) { coinAd.Destroy(); coinAd = null; }
+            LoadCoinAd();
+            lastAdTime = Time.realtimeSinceStartup;
+            Continue();
+        }
+
+        // ---------- the native ad ----------
+
+        void LoadNative()
+        {
+            if (!config.showNativeAd || loadingNative || native != null) return;
+            loadingNative = true;
+            var options = new NativeAdOptions { AdChoicesPlacement = AdChoicesPlacement.TopRightCorner, MediaAspectRatio = MediaAspectRatio.Any };
+            NativeOverlayAd.Load(config.NativeId, new AdRequest(), options, (ad, error) =>
+            {
+                loadingNative = false;
+                if (error != null || ad == null)
+                {
+                    nativeFailures++;
+                    Debug.LogWarning("[Ludo] Native ad failed to load: " + (error != null ? error.GetMessage() : "no ad"));
+                    StartCoroutine(RetryLater(nativeFailures, LoadNative));
+                    return;
+                }
+                nativeFailures = 0;
+                native = ad;
+                nativeRendered = false;
+                nativeShown = false;
+                nativeLoadedAt = Time.realtimeSinceStartup;
+                Debug.Log("[Ludo] Native ad loaded and ready.");
+            });
+        }
+
+        void PlaceNative(float topPx, float bottomPx)
+        {
+            if (nativeShown || !sdkStarted || !config.showNativeAd) return;
+            if (native != null && Time.realtimeSinceStartup - nativeLoadedAt > 600f) { native.Destroy(); native = null; }    // a stale ad is swapped
+            if (native == null) { LoadNative(); return; }
+
+            // the plugin measures in Android's dp; Unity may draw at a lower resolution than the screen
+            float scale = MobileAds.Utils.GetDeviceScale();
+            float toDp = Display.main.systemHeight / (float)Screen.height / scale;
+            float room = (bottomPx - topPx) * toDp;
+            const float smallest = 100f, tallest = 130f, gap = 8f;       // a gap, so a tap meant for the game does not hit the ad
+            if (room < smallest + gap * 2f) return;
+
+            float screenWidth = Screen.width * toDp;
+            int width = Mathf.RoundToInt(Mathf.Min(360f, screenWidth - 24f));
+            int height = Mathf.RoundToInt(Mathf.Min(tallest, room - gap * 2f));
+            int x = Mathf.RoundToInt((screenWidth - width) / 2f);
+            int y = Mathf.RoundToInt(topPx * toDp + (room - height) / 2f);
+            nativeShown = true;
+            if (!nativeRendered)
+            {
+                nativeRendered = true;
+                native.RenderTemplate(new NativeTemplateStyle { TemplateId = NativeTemplateId.Small, MainBackgroundColor = Color.white },
+                    new AdSize(Mathf.RoundToInt(width * scale), Mathf.RoundToInt(height * scale)), x, y);    // size in pixels, place in dp
+            }
+            else
+            {
+                native.SetTemplatePosition(x, y);
+            }
+            native.Show();
+        }
+
+        IEnumerator RetryLater(int failures, Action load)
+        {
+            yield return new WaitForSecondsRealtime(Mathf.Min(15f * Mathf.Pow(2f, Mathf.Min(failures - 1, 3)), 120f));
+            load();
         }
 
         void Continue()

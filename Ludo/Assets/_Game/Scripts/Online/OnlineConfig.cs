@@ -18,7 +18,7 @@ namespace Ludo.Online
         [Tooltip("ID of the all-time ranked leaderboard you create in the Unity Dashboard (sort: highest first, keep: latest score).")]
         public string ratingBoardId = "ludovibe_rating";
         [Tooltip("ID of the weekly tournament leaderboard (sort: highest first, keep: best score, reset: weekly on Monday 00:00 UTC).")]
-        public string weeklyBoardId = "ludovibe_weekly";
+        public string weeklyBoardId = "ludofight_cup";
 
         public static OnlineConfig Load() => Resources.Load<OnlineConfig>("OnlineConfig");
     }

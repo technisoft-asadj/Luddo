@@ -21,7 +21,8 @@ namespace Ludo.Online
         }
 
         /// <summary>The message that goes out with the link.</summary>
-        public static string Message => "Play Ludo Fight with me! Free Ludo - play online with friends or on one phone.\n" + StoreUrl;
+        public static string Message => "Play Ludo Fight with me! Free Ludo - play online with friends or on one phone.\n" +
+            "Install it and add me as a friend: we both get " + StatsService.InviteCoins + " coins.\n" + StoreUrl;
 
         public static void Invite()
         {

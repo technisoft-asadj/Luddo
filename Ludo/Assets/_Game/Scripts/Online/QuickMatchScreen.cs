@@ -112,6 +112,11 @@ namespace Ludo.Online
             SetDots(0, size);
             mergeBusy = false;
             nextMerge = Time.unscaledTime + cfg.mergePoll;
+            if (StatsService.Loaded && !CoinTables.CanAfford(StatsService.Mine.coins, fee))
+            {
+                Fail("You need " + fee.ToString("N0") + " coins for this table.");
+                return;
+            }
             bool ok = await RoomService.QuickMatchAsync(size, mode, fee);
             if (this == null) return;
             if (mine != ticket)                                // cancelled while connecting

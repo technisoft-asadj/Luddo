@@ -17,6 +17,8 @@ namespace Ludo.Services
         public const string TestAndroidBannerId = "ca-app-pub-3940256099942544/6300978111";
         public const string TestAndroidRewardedId = "ca-app-pub-3940256099942544/5224354917";
         public const string TestAndroidAppOpenId = "ca-app-pub-3940256099942544/9257395921";
+        public const string TestAndroidRewardedInterstitialId = "ca-app-pub-3940256099942544/5354046379";
+        public const string TestAndroidNativeId = "ca-app-pub-3940256099942544/2247696110";
 
         [Header("Master switch")]
         public bool adsEnabled = true;
@@ -34,6 +36,17 @@ namespace Ludo.Services
         public string androidRewardedId = "";
         [Tooltip("The App Open ad: shown when the player comes back to the app from the background, on the main menu only.")]
         public string androidAppOpenId = "";
+        [Tooltip("Rewarded interstitial: offered for coins after a match (with a No thanks button).")]
+        public string androidRewardedInterstitialId = "";
+        [Tooltip("Native advanced: the small ad under the cards of the Events screen.")]
+        public string androidNativeId = "";
+
+        [Header("Coins ad after a match (every second time an ad is due)")]
+        public bool showCoinAd = true;
+        [Min(0)] public int coinAdReward = 100;
+
+        [Header("Native ad (Events screen)")]
+        public bool showNativeAd = true;
 
         [Header("App Open ad")]
         public bool showAppOpenAd = true;
@@ -62,6 +75,12 @@ namespace Ludo.Services
 
         public string AppOpenId =>
             useTestAds || string.IsNullOrWhiteSpace(androidAppOpenId) ? TestAndroidAppOpenId : androidAppOpenId.Trim();
+
+        public string RewardedInterstitialId =>
+            useTestAds || string.IsNullOrWhiteSpace(androidRewardedInterstitialId) ? TestAndroidRewardedInterstitialId : androidRewardedInterstitialId.Trim();
+
+        public string NativeId =>
+            useTestAds || string.IsNullOrWhiteSpace(androidNativeId) ? TestAndroidNativeId : androidNativeId.Trim();
 
         /// <summary>An AdMob app ID has a "~", an ad unit ID has a "/" - mixing them up is the most common setup mistake.</summary>
         public static bool LooksLikeAppId(string id) => !string.IsNullOrWhiteSpace(id) && id.StartsWith("ca-app-pub-") && id.Contains("~") && !id.Contains("/");

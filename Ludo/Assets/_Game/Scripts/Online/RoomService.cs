@@ -22,10 +22,12 @@ namespace Ludo.Online
         public readonly int Level;
         public readonly string Country;   // ISO code the player chose ("" = none), written only by that player
         public readonly string Dice;      // the dice design they wear (see DiceSkins), written only by that player
+        public readonly string Look;      // the collectables they wear (see Looks), written only by that player
         public readonly string Partner;   // Team Up: the id of the person they asked to play with ("" = no choice), written only by that player
 
-        public RoomPlayer(string id, string name, int avatar, int rating, bool isHost, bool isMe, bool ready = false, string photoStamp = "0", int level = 1, string country = "", string dice = "", string partner = "")
+        public RoomPlayer(string id, string name, int avatar, int rating, bool isHost, bool isMe, bool ready = false, string photoStamp = "0", int level = 1, string country = "", string dice = "", string partner = "", string look = "")
         {
+            Look = look ?? "";
             Partner = partner ?? "";
             Dice = DiceSkins.Exists(dice) ? dice : DiceSkins.Default;
             Id = id; Name = name; Avatar = avatar; Rating = rating; IsHost = isHost; IsMe = isMe; Ready = ready || isHost; PhotoStamp = photoStamp; Level = level;
@@ -49,6 +51,7 @@ namespace Ludo.Online
         const string PropLevel = "level";
         const string PropCountry = "country";
         const string PropDice = "dice";
+        const string PropLook = "look";               // collectables worn (Ludo.Core.Looks); a lobby allows 10 keys, this is the tenth
         const string PropPartner = "partner";        // Team Up: the id of the person I want as my partner
         const string PropFee = "fee";                // session property: the coin table's entry fee (0 = free)
         const string PropGameMode = "gmode";          // session property: the game mode ("0".."3", see Ludo.Core.GameMode)
@@ -178,8 +181,13 @@ namespace Ludo.Online
             catch (Exception e) { return Fail(e, "Could not find a match. Try again."); }
         }
 
-        public static async Task LeaveAsync()
+        static Task leaving = Task.CompletedTask;
+
+        public static Task LeaveAsync() => leaving = LeaveNowAsync(leaving);
+
+        static async Task LeaveNowAsync(Task earlier)
         {
+            await earlier;
             var s = session;
             session = null;
             sessionId = "";
@@ -213,10 +221,12 @@ namespace Ludo.Online
                 string country = "";
                 string dice = "";
                 string partner = "";
+                string look = "";
                 if (p.Properties != null)
                 {
                     if (p.Properties.TryGetValue(PropPartner, out var pt)) partner = pt.Value;
                     if (p.Properties.TryGetValue(PropDice, out var dv)) dice = dv.Value;
+                    if (p.Properties.TryGetValue(PropLook, out var lk)) look = lk.Value;
                     if (p.Properties.TryGetValue(PropCountry, out var c)) country = c.Value;
                     if (p.Properties.TryGetValue(PropLevel, out var lv)) int.TryParse(lv.Value, out level);
                     if (p.Properties.TryGetValue(PropPhoto, out var ph) && !string.IsNullOrEmpty(ph.Value)) photo = ph.Value;
@@ -225,7 +235,7 @@ namespace Ludo.Online
                     if (p.Properties.TryGetValue(PropRating, out var r)) int.TryParse(r.Value, out rating);
                     if (p.Properties.TryGetValue(PropReady, out var rd)) ready = rd.Value == "1";
                 }
-                list.Add(new RoomPlayer(p.Id, name, avatar, rating, p.Id == session.Host, p.Id == OnlineService.PlayerId, ready, photo, Mathf.Max(1, level), country, dice, partner));
+                list.Add(new RoomPlayer(p.Id, name, avatar, rating, p.Id == session.Host, p.Id == OnlineService.PlayerId, ready, photo, Mathf.Max(1, level), country, dice, partner, look));
             }
             // host first, then in the order people joined
             list.Sort((x, y) => x.IsHost == y.IsHost ? 0 : (x.IsHost ? -1 : 1));
@@ -320,6 +330,7 @@ namespace Ludo.Online
                 session.CurrentPlayer.SetProperty(PropLevel, new PlayerProperty(StatsService.Mine.Level.ToString(), VisibilityPropertyOptions.Member));
                 session.CurrentPlayer.SetProperty(PropCountry, new PlayerProperty(GameSettings.Country, VisibilityPropertyOptions.Member));
                 session.CurrentPlayer.SetProperty(PropDice, new PlayerProperty(GameSettings.DiceSkin, VisibilityPropertyOptions.Member));
+                session.CurrentPlayer.SetProperty(PropLook, new PlayerProperty(GameSettings.Look, VisibilityPropertyOptions.Member));
                 await session.SaveCurrentPlayerDataAsync();
                 Changed?.Invoke();
             }
@@ -433,6 +444,7 @@ namespace Ludo.Online
         {
             LastError = "";
             if (session != null) await LeaveAsync();
+            else await leaving;
             if (!await OnlineService.ConnectAsync()) { LastError = OnlineService.LastError; return false; }
             OnlineNetwork.Ensure();
             _ = StatsService.LoadMineAsync();          // my rating goes into the room so others can see it
@@ -461,7 +473,8 @@ namespace Ludo.Online
             { PropPhoto, new PlayerProperty(PhotoService.MineStamp(), VisibilityPropertyOptions.Member) },
             { PropLevel, new PlayerProperty(StatsService.Mine.Level.ToString(), VisibilityPropertyOptions.Member) },
             { PropCountry, new PlayerProperty(GameSettings.Country, VisibilityPropertyOptions.Member) },
-            { PropDice, new PlayerProperty(GameSettings.DiceSkin, VisibilityPropertyOptions.Member) }
+            { PropDice, new PlayerProperty(GameSettings.DiceSkin, VisibilityPropertyOptions.Member) },
+            { PropLook, new PlayerProperty(GameSettings.Look, VisibilityPropertyOptions.Member) }
         };
 
         /// <summary>Guest whose connection dropped: rejoin the room I am still a member of. The network client is started again by the session.</summary>

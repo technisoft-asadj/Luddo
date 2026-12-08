@@ -29,6 +29,19 @@ namespace Ludo.Game
 
         public bool IsAnimating => runner != null;
 
+        string[] looks;                            // per player: what they wear (see Ludo.Core.Looks)
+
+        /// <summary>Call before Bind. 'theme' is the board colour chosen on this phone.</summary>
+        public void SetLooks(string[] perPlayer, string theme)
+        {
+            looks = perPlayer;
+            var art = GameObject.Find("Board");
+            if (art == null) return;
+            foreach (var picture in art.GetComponentsInChildren<SpriteRenderer>(true)) picture.color = LookArt.BoardTint(theme);
+        }
+
+        string Look(int player, LookKind kind) => Looks.Worn(looks != null && player < looks.Length ? looks[player] : "", kind);
+
         /// <summary>Turn the board picture so each corner shows the colour SeatStyle gives it (the picture is the same in all four turns).</summary>
         public void ShowColourTurn(int turn)
         {
@@ -53,6 +66,7 @@ namespace Ludo.Game
                     var view = Instantiate(tokenPrefab, tokenRoot);
                     view.name = "Token P" + p + "-" + t;
                     view.Init(p, t, tokenSprite, SeatStyle.Colors[state.SeatOf(p)], pawnShadow, pawnOutline, pawnGloss);
+                    view.Wear(Look(p, LookKind.Pawn));
                     tokens[p, t] = view;
                 }
             SnapToState();
@@ -232,11 +246,20 @@ namespace Ludo.Game
                 {
                     AudioService.Play(SfxId.Capture);
                     Haptics.Pulse(70);
+                    MatchFx.Hit(token.transform.position, SeatStyle.Colors[game.State.SeatOf(r.Move.Player)], Look(r.Move.Player, LookKind.Capture));
+                    yield return new WaitForSeconds(GameSession.Beat(0.2f));        // hold on the hit, then a slow flight home
                 }
                 foreach (var c in r.Captured)
-                    yield return tokens[c.Player, c.Token].Hop(WorldFor(c.Player, c.Token, Board.BaseProgress), GameSession.Beat(captureHopSeconds));
+                    yield return tokens[c.Player, c.Token].Hop(WorldFor(c.Player, c.Token, Board.BaseProgress), GameSession.Beat(captureHopSeconds * 1.7f));
 
                 SnapToState();   // tidy up stacks after every move
+                if (r.GameWon)
+                {
+                    string dance = Look(r.Move.Player, LookKind.Dance);
+                    for (int t = 1; t < Board.TokensPerPlayer; t++) StartCoroutine(tokens[r.Move.Player, t].Dance(dance, t * 0.18f));
+                    yield return tokens[r.Move.Player, 0].Dance(dance, 0f);
+                    if (dance == "wave") yield return new WaitForSeconds((Board.TokensPerPlayer - 1) * 0.18f);
+                }
             }
             runner = null;
         }

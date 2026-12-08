@@ -22,6 +22,15 @@ namespace Ludo.Tests
         public void Destroy() => Object.DestroyImmediate(config);
 
         [Test]
+        public void AdBreaksTakeTurnsBetweenInterstitialAndCoinAd()
+        {
+            Assert.IsFalse(AdPolicy.IsCoinAdTurn(0));      // the first one of a session is the plain interstitial
+            Assert.IsTrue(AdPolicy.IsCoinAdTurn(1));
+            Assert.IsFalse(AdPolicy.IsCoinAdTurn(2));
+            Assert.IsTrue(AdPolicy.IsCoinAdTurn(3));
+        }
+
+        [Test]
         public void NoAd_BeforeTheFirstFreeGamesAreFinished()
         {
             Assert.IsFalse(AdPolicy.ShouldShow(config, 0, 0, 999f));

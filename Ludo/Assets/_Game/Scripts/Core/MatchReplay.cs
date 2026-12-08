@@ -10,6 +10,12 @@ namespace Ludo.Core
     public static class MatchReplay
     {
         public const int PickBase = 10;
+
+        /// <summary>
+        /// The host left, so the match cannot go on. With only one other person ('people' = 2, counting the host) that person
+        /// wins by forfeit; with more still at the table nobody can be named the winner, so the match is cancelled.
+        /// </summary>
+        public static bool HostLeftCancels(int people) => people > 2;
         /// <summary>The player ran out of time: nothing was rolled or moved and the turn passed on. Announced in place of a dice value
         /// (waiting to roll) or as pick -1 (waiting to pick, 10 + -1), so both end up as this number in the story.</summary>
         public const int SkipEvent = 9;

@@ -1,7 +1,7 @@
 {
     "name": "Ludo.Services",
     "rootNamespace": "Ludo.Services",
-    "references": [],
+    "references": ["Ludo.Core", "Unity.Notifications.Android"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

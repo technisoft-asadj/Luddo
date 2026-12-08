@@ -17,6 +17,12 @@ namespace Ludo.Services
         }
 
         /// <summary>
+        /// When an ad is due after a match, they take turns: a plain interstitial first, then the "watch for coins" offer.
+        /// So the new ad type does not make ads any more frequent.
+        /// </summary>
+        public static bool IsCoinAdTurn(int adSlotsUsed) => adSlotsUsed % 2 == 1;
+
+        /// <summary>
         /// May an App Open ad be shown as the player comes back to the app? Only after a real absence, not too soon after
         /// the last App Open ad or any other ad, and never while the player is in a game or a room ('blocked').
         /// </summary>

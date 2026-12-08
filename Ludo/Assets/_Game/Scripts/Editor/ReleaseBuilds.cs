@@ -22,8 +22,8 @@ namespace Ludo.EditorTools
     /// </summary>
     public static class ReleaseBuilds
     {
-        const string Version = "1.0.4";
-        const int VersionCode = 6;
+        const string Version = "1.0.5";
+        const int VersionCode = 7;
         const string OutputFolder = "Builds/Release";
         const string KeystoreInfo = "../../Keystore/keystore-info.txt";
         const string AdsConfigPath = "Assets/_Game/Resources/AdsConfig.asset";
@@ -37,6 +37,7 @@ namespace Ludo.EditorTools
             public bool bundle, development, customKeystore, testAds;
             public string keystore, keystorePass, alias, aliasPass, version;
             public int versionCode;
+            public int architectures;
             // the request
             public bool wantBundle, wantTestAds;
             public string file, result;
@@ -79,6 +80,7 @@ namespace Ludo.EditorTools
                 version = PlayerSettings.bundleVersion,
                 versionCode = PlayerSettings.Android.bundleVersionCode,
                 testAds = ads.FindProperty("useTestAds").boolValue,
+                architectures = (int)PlayerSettings.Android.targetArchitectures,
                 wantBundle = bundle, wantTestAds = testAds, file = file, result = result
             };
             File.WriteAllText(BackupPath, JsonUtility.ToJson(backup));
@@ -95,6 +97,8 @@ namespace Ludo.EditorTools
                 PlayerSettings.Android.keyaliasPass = keystore.keyPass;
                 PlayerSettings.bundleVersion = Version;
                 PlayerSettings.Android.bundleVersionCode = VersionCode;
+                // 32-bit too: without ARMv7 phones such as the Redmi 9C say "device isn't compatible"
+                PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
                 ads.FindProperty("useTestAds").boolValue = testAds;
                 ads.ApplyModifiedProperties();
                 AssetDatabase.SaveAssets();
@@ -197,6 +201,7 @@ namespace Ludo.EditorTools
             PlayerSettings.Android.keyaliasPass = b.aliasPass;
             PlayerSettings.bundleVersion = b.version;
             PlayerSettings.Android.bundleVersionCode = b.versionCode;
+            if (b.architectures != 0) PlayerSettings.Android.targetArchitectures = (AndroidArchitecture)b.architectures;
             var ads = new SerializedObject(AssetDatabase.LoadAssetAtPath<ScriptableObject>(AdsConfigPath));
             ads.FindProperty("useTestAds").boolValue = b.testAds;
             ads.ApplyModifiedProperties();

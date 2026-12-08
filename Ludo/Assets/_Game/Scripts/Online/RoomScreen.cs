@@ -67,6 +67,14 @@ namespace Ludo.Online
             lastPlayerCount = 0;
             noticeText.text = "";
             moreModal.SetActive(false);
+            if (readyLabel != null && !readyLabel.enableAutoSizing)      // "Ready!  (tap to undo)" is long: shrink it, or it runs into the tick
+            {
+                readyLabel.fontSizeMax = readyLabel.fontSize;
+                readyLabel.fontSizeMin = 24f;
+                readyLabel.textWrappingMode = TextWrappingModes.NoWrap;
+                readyLabel.margin = new Vector4(28f, 0f, 0f, 0f);         // a clear gap after the tick
+                readyLabel.enableAutoSizing = true;
+            }
             RoomService.Changed += Refresh;
             RoomService.Closed += OnRoomClosed;
             VoiceService.Changed += RefreshVoice;
@@ -260,7 +268,9 @@ namespace Ludo.Online
 
         public void Share()
         {
-            NativeShare.Text("Ludo Fight", "Join my Ludo Fight room! Code: " + RoomService.Code + "\nGet the game: " + ShareApp.StoreUrl);
+            // the link opens the game straight into this room; without the game its page leads to the store
+            NativeShare.Text("Ludo Fight", "Join my Ludo Fight room! Tap the link:\n" + Ludo.Core.RoomLink.For(RoomService.Code) +
+                                           "\nRoom code: " + RoomService.Code);
         }
 
         public void InviteFriends()

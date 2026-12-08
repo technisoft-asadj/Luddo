@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Ludo.Game
 {
     /// <summary>The short in-game messages. Each kind has its own colour, icon and wording.</summary>
-    public enum ToastKind { NoMoves, ThreeSixes, Captured, RollAgain, TimeUp }
+    public enum ToastKind { NoMoves, ThreeSixes, Captured, RollAgain, TimeUp, Revenge, MatchPoint }
 
     /// <summary>
     /// A coloured banner across the board that pops in, holds and fades away ("No Moves", "Three Sixes! Turn lost",
@@ -65,6 +65,14 @@ namespace Ludo.Game
                     face = new Color(0.22f, 0.80f, 0.32f); edge = new Color(0.08f, 0.45f, 0.15f);
                     head = "Captured!"; sub = "Sent back to base";
                     break;
+                case ToastKind.Revenge:
+                    face = new Color(0.62f, 0.32f, 0.95f); edge = new Color(0.34f, 0.12f, 0.62f);
+                    head = "Revenge!"; sub = "Paid back in full";
+                    break;
+                case ToastKind.MatchPoint:
+                    face = new Color(0.96f, 0.30f, 0.32f); edge = new Color(0.62f, 0.10f, 0.14f);
+                    head = "Match Point!"; sub = "One pawn can end it";
+                    break;
                 case ToastKind.RollAgain:
                     face = new Color(0.22f, 0.58f, 1f); edge = new Color(0.07f, 0.30f, 0.72f);
                     head = "Six!"; sub = "Roll again";
@@ -86,7 +94,8 @@ namespace Ludo.Game
             bool dice = kind == ToastKind.ThreeSixes;
             sixes.SetActive(dice);
             iconBadge.SetActive(!dice);
-            icon.sprite = kind == ToastKind.Captured ? captureIcon : kind == ToastKind.RollAgain && diceIcon != null ? diceIcon : crossIcon;
+            icon.sprite = kind == ToastKind.Captured || kind == ToastKind.Revenge ? captureIcon
+                : (kind == ToastKind.RollAgain || kind == ToastKind.MatchPoint) && diceIcon != null ? diceIcon : crossIcon;
         }
 
         IEnumerator Play(ToastKind kind, float hold)

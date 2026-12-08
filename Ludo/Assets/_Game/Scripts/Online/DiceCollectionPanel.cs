@@ -50,8 +50,41 @@ namespace Ludo.Online
             statusText.color = good ? Good : Refused;
         }
 
+        /// <summary>The screen was built with a fixed number of tiles: copy the last one for every design added since.</summary>
+        void EnsureTiles()
+        {
+            while (tiles.Length < DiceSkins.All.Length)
+            {
+                int last = tiles.Length - 1, index = tiles.Length;
+                var source = tiles[last].transform;
+                var copy = Instantiate(tiles[last], source.parent);
+                copy.name = "Tile" + index;
+                System.Array.Resize(ref tiles, index + 1);
+                System.Array.Resize(ref previews, index + 1);
+                System.Array.Resize(ref names, index + 1);
+                System.Array.Resize(ref notes, index + 1);
+                System.Array.Resize(ref locks, index + 1);
+                tiles[index] = copy;
+                previews[index] = Twin(source, copy.transform, previews[last].transform).GetComponent<RawImage>();
+                names[index] = Twin(source, copy.transform, names[last].transform).GetComponent<TMP_Text>();
+                notes[index] = Twin(source, copy.transform, notes[last].transform).GetComponent<TMP_Text>();
+                locks[index] = Twin(source, copy.transform, locks[last].transform).gameObject;
+                var button = copy.GetComponentInChildren<Button>(true);
+                if (button != null)
+                {
+                    button.onClick = new Button.ButtonClickedEvent();
+                    button.onClick.AddListener(() => Choose(index));
+                }
+            }
+        }
+
+        /// <summary>The same child, by position, in a copy of a tile.</summary>
+        static Transform Twin(Transform from, Transform to, Transform child) =>
+            child == from ? to : Twin(from, to, child.parent).GetChild(child.GetSiblingIndex());
+
         public void Open()
         {
+            EnsureTiles();
             panel.SetActive(true);
             filter = 0;
             Say("", true);
@@ -60,6 +93,9 @@ namespace Ludo.Online
         }
 
         public void Close() => panel.SetActive(false);
+
+        /// <summary>The white sheet of the pop-up (the tiles' parent's parent), for adding things to it.</summary>
+        public Transform Panel => grid != null ? grid.parent : null;
 
         void OnEnable() => StatsService.Changed += Refresh;
 
@@ -133,7 +169,7 @@ namespace Ludo.Online
 
             if (!skin.IsBuyable)                                  // a level or rank design: it opens by itself, it is not for sale
             {
-                Say(skin.Name + " unlocks at " + skin.RequirementText() + ".", false);
+                Say(skin.Unlock == DiceUnlock.Cup ? "Finish first in the Weekly Cup to get these dice." : skin.Name + " unlocks at " + skin.RequirementText() + ".", false);
                 AudioService.Play(SfxId.Error);
                 return;
             }

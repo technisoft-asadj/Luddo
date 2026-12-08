@@ -19,11 +19,13 @@ namespace Ludo.Online
                 slots[i] = s.ai >= 0
                     ? PlayerSlot.OnlineCpu(s.name, (AiDifficulty)s.ai)
                     : PlayerSlot.Online(s.name, s.avatar, remote: s.playerId != OnlineService.PlayerId, playerId: s.playerId, country: CountryOf(s), diceSkin: DiceOf(s));
+                if (s.ai < 0) slots[i].look = LookOfSeat(s);
             }
             GameSession.ConfigureOnline(MatchLink.Current, slots, RoomService.ModeFrom(start.mode));
             GameSession.SpeakingProbe = VoiceService.IsSpeaking;      // the game screen lights up whoever is talking
             var recorder = new MatchRecorder(start, OnlineService.PlayerId);     // rating, statistics and Weekly Cup for this phone
             GameSession.Settler = recorder;
+            GameSession.RankedMatch = RoomService.IsRanked;
             GameSession.AddFriend = SocialService.RequestFromGameAsync;
             GameSession.LeaveOnline = () =>
             {
@@ -46,6 +48,14 @@ namespace Ludo.Online
             if (seat.playerId == OnlineService.PlayerId) return GameSettings.DiceSkin;
             foreach (var p in RoomService.Players())
                 if (p.Id == seat.playerId) return p.Dice;
+            return "";
+        }
+
+        static string LookOfSeat(MatchSeat seat)
+        {
+            if (seat.playerId == OnlineService.PlayerId) return GameSettings.Look;
+            foreach (var p in RoomService.Players())
+                if (p.Id == seat.playerId) return p.Look;
             return "";
         }
 

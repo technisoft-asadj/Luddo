@@ -268,6 +268,31 @@ namespace Ludo.Online
             ChatReceived?.Invoke(message);
         }
 
+        // ---------- flying reactions ----------
+
+        /// <summary>(from player id, to player id, which reaction). Only a picture: it never touches the game.</summary>
+        public event Action<string, string, int> ReactionReceived;
+        readonly Dictionary<string, ChatThrottle> reactionThrottles = new Dictionary<string, ChatThrottle>();
+        readonly ChatThrottle ownReactions = new ChatThrottle();
+
+        /// <summary>Throw a reaction at a player. False when sent too fast.</summary>
+        public bool SendReaction(string toId, int index)
+        {
+            if (!Reactions.IsValid(index) || string.IsNullOrEmpty(toId) || !ownReactions.Allow(Time.unscaledTimeAsDouble)) return false;
+            if (IsHost) HostAcceptReaction(localPlayerId, toId, index);
+            else SendToHost("EQ|" + toId + "|" + index);
+            return true;
+        }
+
+        void HostAcceptReaction(string fromId, string toId, int index)
+        {
+            if (!Reactions.IsValid(index) || Array.IndexOf(seatOwner, toId) < 0) return;
+            if (!reactionThrottles.TryGetValue(fromId, out var throttle)) reactionThrottles[fromId] = throttle = new ChatThrottle();
+            if (fromId != localPlayerId && !throttle.Allow(Time.unscaledTimeAsDouble)) return;
+            SendToGuests("E|" + fromId + "|" + toId + "|" + index);
+            ReactionReceived?.Invoke(fromId, toId, index);
+        }
+
         // ---------- IMatchLink: sending ----------
 
         public void BroadcastRoll(int value)
@@ -452,6 +477,13 @@ namespace Ludo.Online
                             var f = text.Split(new[] { '|' }, 4);
                             if (f.Length == 4) AddChat(f[1], ChatRules.CleanName(f[2]), ChatRules.MaskRude(f[3]));
                         }
+                        break;
+                    case "EQ":
+                        if (IsHost && p.Length > 2 && playerOfClient.TryGetValue(sender, out var thrower))
+                            HostAcceptReaction(thrower, p[1], int.Parse(p[2]));
+                        break;
+                    case "E":
+                        if (!IsHost && p.Length > 3) ReactionReceived?.Invoke(p[1], p[2], int.Parse(p[3]));
                         break;
                     case "S":
                         if (!IsHost)

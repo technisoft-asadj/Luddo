@@ -19,6 +19,7 @@ namespace Ludo.Game
         [SerializeField] int mainMenuScreen = 1;
         [SerializeField] int roomScreen = 9;
         [SerializeField] int loginScreen = 14;          // the welcome page: Google / Facebook / Guest
+        [SerializeField] int quickMatchScreen = 15;
         [SerializeField] float seconds = 1.6f;
 
         IEnumerator Start()
@@ -30,6 +31,11 @@ namespace Ludo.Game
                 {
                     GameSession.ReturnToRoom = false;
                     router.Show(roomScreen);
+                }
+                else if (GameSession.FindNewMatch)                 // after a ranked match: search again
+                {
+                    GameSession.FindNewMatch = false;
+                    router.Show(quickMatchScreen);
                 }
                 yield break;
             }

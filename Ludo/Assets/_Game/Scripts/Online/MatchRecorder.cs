@@ -11,9 +11,8 @@ namespace Ludo.Online
     /// what it is worth, records it (StatsService) and hands the result screen a MatchSummary to display. It holds no
     /// reward numbers itself and draws nothing.
     ///
-    /// Whether this match is ranked, and its id, come from THIS phone's own room state (RoomService.IsRanked / RoomId), not
-    /// from the MatchStart the host broadcast: every client already knows both correctly from its own successful
-    /// QuickMatchAsync/MergeIntoAsync, so there is nothing to trust over the wire for them.
+    /// Whether this match is ranked comes from THIS phone's own room state (RoomService.IsRanked), not from the MatchStart
+    /// the host broadcast. The id is that room's id plus the match's own part from the MatchStart (see IdFor).
     ///
     /// Only a Quick Match (ranked) changes Rank Points and can lose XP; a private room is casual (participation XP and coins).
     /// When a ranked match STARTS a provisional "disconnect loss" is written to the phone's pending list; a proper ending
@@ -33,20 +32,57 @@ namespace Ludo.Online
         readonly int people;             // real players at the table (the pot)
         bool finished;
         MatchSummary summary;
+        int bonusCoins;
+
+        /// <summary>Ranked wins in a row of the people at this table, as they were when the match started (filled shortly after it).</summary>
+        public System.Collections.Generic.Dictionary<string, int> Streaks { get; } = new System.Collections.Generic.Dictionary<string, int>();
+
+        async void LoadStreaks()
+        {
+            for (int i = 0; i < plan.seats.Length; i++)
+            {
+                var seat = plan.seats[i];
+                if (seat.ai >= 0) continue;
+                var stats = i == me ? StatsService.Mine : await StatsService.LoadOfAsync(seat.playerId);
+                if (stats != null) Streaks[seat.playerId] = stats.rankedStreak;
+            }
+        }
+
+        /// <summary>Is an opponent (not my Team Up partner) on a run that my win would end?</summary>
+        bool CanBreakAStreak()
+        {
+            bool teams = RoomService.ModeFrom(plan.mode) == GameMode.TeamUp && plan.seats.Length == 4;
+            for (int i = 0; i < plan.seats.Length; i++)
+            {
+                if (i == me || (teams && i == (me + 2) % 4)) continue;
+                if (Streaks.TryGetValue(plan.seats[i].playerId ?? "", out int run) && run >= StreakRules.FlameFrom) return true;
+            }
+            return false;
+        }
 
         public MatchRecorder(MatchStart plan, string myPlayerId)
         {
             this.plan = plan;
             me = Array.FindIndex(plan.seats, s => s.ai < 0 && s.playerId == myPlayerId);
             ranked = RoomService.IsRanked;
-            matchId = RoomService.RoomId;
+            matchId = IdFor(RoomService.RoomId, plan.matchId);
             fee = ranked ? RoomService.EntryFee : 0;
             people = Array.FindAll(plan.seats, s => s.ai < 0).Length;
             if (me >= 0 && ranked)                                    // ranked: leaving without a proper ending counts as a disconnect loss (and the entry is gone)
                 PendingOutcomes.Set(MatchOutcome.From(RewardRules.Calculate(ResultKind.DisconnectLoss, MatchMode.Ranked), matchId, -fee));
+            if (me >= 0 && ranked) LoadStreaks();
         }
 
+        /// <summary>
+        /// The id a result is saved under. A rematch is played in the same room, so the room alone is not enough: without the
+        /// match's own part every rematch looked "already counted" and was thrown away. Commas separate the saved ids.
+        /// </summary>
+        public static string IdFor(string roomId, string matchPart) =>
+            string.IsNullOrEmpty(matchPart) ? roomId ?? "" : (roomId ?? "") + "-" + matchPart.Replace(",", "");
+
         MatchMode Mode => ranked ? MatchMode.Ranked : MatchMode.Casual;
+
+        public void AddBonusCoins(int coins) => bonusCoins += Math.Max(0, coins);
 
         // ---------- how the match ended ----------
 
@@ -109,14 +145,38 @@ namespace Ludo.Online
                 TierBefore = Rating.Tier(rankBefore), TierAfter = Rating.Tier(rankAfter),
                 XpBefore = xpBefore, XpAfter = xpAfter,
                 LevelBefore = Progression.LevelFor(xpBefore), LevelAfter = Progression.LevelFor(xpAfter),
-                Coins = payout.Coins + entry,
+                Coins = payout.Coins + entry + Earned(kind),
                 AdBonusRank = IsBonusClaimed() ? 0 : RewardRules.AdBonus(payout)
             };
             if (mode != MatchMode.Casual && (kind == ResultKind.Win || kind == ResultKind.Loss))
                 summary.WeeklyPoints = WeeklyCup.PointsFor(kind == ResultKind.Win);
-            _ = StatsService.RecordAsync(MatchOutcome.From(payout, matchId, entry));      // replaces the provisional loss
+            var outcome = MatchOutcome.From(payout, matchId, entry);
+            outcome.coins += Earned(kind);
+            if (mode == MatchMode.Ranked && kind == ResultKind.Win && !forfeitWin)
+            {
+                summary.Streak = stats.rankedStreak + 1;
+                summary.StreakCoins = StreakRules.BonusFor(summary.Streak);
+                summary.BreakerCoins = CanBreakAStreak() ? StreakRules.BreakerCoins : 0;
+                int extra = summary.StreakCoins + summary.BreakerCoins;
+                summary.Coins += extra;
+                outcome.coins += extra;
+            }
+            // the weekend events: online they only ever add coins, and only to a Quick Match played to the end
+            if (mode == MatchMode.Ranked && (kind == ResultKind.Win || kind == ResultKind.Loss))
+            {
+                int extra = 0;
+                if (WeekendEvents.IsOn(WeekendKind.DoubleCoins, DateTime.UtcNow)) extra += payout.Coins;
+                if (kind == ResultKind.Win && WeekendEvents.IsOn(WeekendKind.FeaturedMode, DateTime.UtcNow)
+                    && RoomService.ModeFrom(plan.mode) == WeekendEvents.FeaturedModeOf(DateTime.UtcNow)) extra += WeekendEvents.FeaturedCoins;
+                summary.Coins += extra;
+                outcome.coins += extra;
+            }
+            _ = StatsService.RecordAsync(outcome);                                         // replaces the provisional loss
             return summary;
         }
+
+        /// <summary>Coins earned inside the match count only when the match is played to its end.</summary>
+        int Earned(ResultKind kind) => kind == ResultKind.Win || kind == ResultKind.Loss ? bonusCoins : 0;
 
         // ---------- the optional rewarded-ad bonus (Rank Points only, once per match) ----------
 

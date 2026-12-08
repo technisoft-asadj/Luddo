@@ -53,6 +53,30 @@ namespace Ludo.Game
             SetTurn(false);
         }
 
+        Image frame;
+
+        /// <summary>The player's profile frame: a coloured ring round the picture ("none" removes it).</summary>
+        public void SetFrame(string style)
+        {
+            if (avatarImage == null) return;
+            bool on = !string.IsNullOrEmpty(style) && style != "none";
+            if (frame == null)
+            {
+                if (!on) return;
+                var ring = new GameObject("Frame", typeof(RectTransform), typeof(Image));
+                var rt = (RectTransform)ring.transform;
+                rt.SetParent(avatarImage.transform, false);
+                rt.anchorMin = new Vector2(-0.2f, -0.2f);
+                rt.anchorMax = new Vector2(1.2f, 1.2f);
+                rt.offsetMin = rt.offsetMax = Vector2.zero;
+                frame = ring.GetComponent<Image>();
+                frame.sprite = LookArt.Ring;
+                frame.raycastTarget = false;
+            }
+            frame.gameObject.SetActive(on);
+            if (on) frame.color = LookArt.FrameColor(style);
+        }
+
         /// <summary>Show how much of this player's turn time is left. Called every frame while they think, so the bar drains smoothly.</summary>
         public void ShowTimer(float remaining, float total)
         {

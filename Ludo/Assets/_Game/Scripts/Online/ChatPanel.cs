@@ -38,6 +38,7 @@ namespace Ludo.Online
         int unread;
 
         public bool IsOpen => modal != null && modal.activeSelf;
+        public TMP_SpriteAsset EmojiSprites => emojiSprites;
 
         void Start()
         {

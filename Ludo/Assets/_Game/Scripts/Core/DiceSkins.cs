@@ -8,7 +8,8 @@ namespace Ludo.Core
         Free = 0,      // everybody has it from the start
         Level = 1,     // reach a player level
         Rank = 2,      // reach a rank (Rank Points)
-        Coins = 3      // buy it with coins earned by playing
+        Coins = 3,     // buy it with coins earned by playing
+        Cup = 4        // only for the winner of a Weekly Cup
     }
 
     public enum DiceRarity { Common = 0, Rare = 1, Epic = 2 }
@@ -37,6 +38,7 @@ namespace Ludo.Core
                 case DiceUnlock.Level: return "Level " + Requirement;
                 case DiceUnlock.Rank: return Rating.Tier(Requirement);
                 case DiceUnlock.Coins: return Requirement.ToString("N0") + " coins";
+                case DiceUnlock.Cup: return "Win the Cup";
                 default: return "Always yours";
             }
         }
@@ -66,7 +68,8 @@ namespace Ludo.Core
             new DiceSkin("ice",     "Ice",      DiceRarity.Epic,   DiceUnlock.Coins, 2000),
             new DiceSkin("gold",    "Gold",     DiceRarity.Epic,   DiceUnlock.Level, 10),
             new DiceSkin("rainbow", "Rainbow",  DiceRarity.Rare,   DiceUnlock.Coins, 800),      // every number in its own colour
-            new DiceSkin("carnival","Carnival", DiceRarity.Epic,   DiceUnlock.Coins, 1500)
+            new DiceSkin("carnival","Carnival", DiceRarity.Epic,   DiceUnlock.Coins, 1500),
+            new DiceSkin("champion","Champion", DiceRarity.Epic,   DiceUnlock.Cup,   0)
         };
 
         /// <summary>Tests only: forget the built list so changed reward settings are picked up.</summary>

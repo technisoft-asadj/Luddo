@@ -145,6 +145,7 @@ namespace Ludo.Game
             PollRewardedAd();
 
             if (!Input.GetKeyDown(KeyCode.Escape)) return;
+            if (coinOffer != null) { declineCoinOffer?.Invoke(); return; }       // Back = no thanks
             if (resultPanel.activeSelf) GoToMenu();
             else if (Paused) Resume();
             else Pause();
@@ -236,6 +237,9 @@ namespace Ludo.Game
             friendAddButton.SetActive(true);
             friendModal.SetActive(true);
         }
+
+        /// <summary>Pause, the result or a player card is on the screen.</summary>
+        public bool PopupOpen => Paused || resultPanel.activeSelf || friendModal.activeSelf;
 
         public async void TapAddFriend()
         {
@@ -378,7 +382,7 @@ namespace Ludo.Game
                 var canvasObject = GameObject.Find("HudCanvas");
                 var safe = canvasObject != null ? canvasObject.transform.Find("SafeArea") : null;
                 if (safe != null)
-                    foreach (var name in new[] { "PauseButton", "VoiceButton", "ChatButton" })
+                    foreach (var name in new[] { "PauseButton", "VoiceButton", "ChatButton", SideButtonName })
                     {
                         var t = safe.Find(name);
                         if (t != null) list.Add((RectTransform)t);
@@ -388,6 +392,36 @@ namespace Ludo.Game
             foreach (var rt in clearRects)
                 if (rt != null && rt.gameObject.activeInHierarchy && WorldRect(rt, out Rect r)) into.Add(r);
         }
+
+        const string SideButtonName = "EmojiButton";
+
+        /// <summary>Online: a second round button like the chat one, on the right edge under Pause. Null if the HUD has none.
+        /// Its own picture is left empty for the caller to fill.</summary>
+        public Button AddSideButton()
+        {
+            var canvasObject = GameObject.Find("HudCanvas");
+            var safe = canvasObject != null ? canvasObject.transform.Find("SafeArea") : null;
+            var chat = safe != null ? safe.Find("ChatButton") as RectTransform : null;
+            if (chat == null) return null;
+            var copy = Instantiate(chat.gameObject, safe);
+            copy.name = SideButtonName;
+            copy.transform.SetSiblingIndex(chat.GetSiblingIndex() + 1);       // under the pop-ups, like the chat button
+            copy.SetActive(true);
+            foreach (Transform child in copy.transform)
+                if (child.name != "Gloss") child.gameObject.SetActive(false);    // the chat picture and the unread dot
+            var rt = (RectTransform)copy.transform;
+            rt.anchorMin = new Vector2(1f - chat.anchorMin.x, chat.anchorMin.y);
+            rt.anchorMax = new Vector2(1f - chat.anchorMax.x, chat.anchorMax.y);
+            rt.pivot = new Vector2(1f - chat.pivot.x, chat.pivot.y);
+            rt.anchoredPosition = new Vector2(-chat.anchoredPosition.x, chat.anchoredPosition.y);
+            var button = copy.GetComponent<Button>();
+            button.onClick = new Button.ButtonClickedEvent();
+            clearRects = null;                                               // the dice slots must stay off it too
+            return button;
+        }
+
+        public RectTransform BadgeTransform(int seat) =>
+            badges != null && seat >= 0 && seat < badges.Length && badges[seat] != null ? badges[seat].transform as RectTransform : null;
 
         static readonly Vector3[] cornerBuffer = new Vector3[4];
 
@@ -402,6 +436,8 @@ namespace Ludo.Game
 
         public void SetBadge(int seat, string playerName, string subtitle, Sprite avatar, Sprite flag = null) =>
             badges[seat].Setup(playerName, subtitle, SeatStyle.Colors[seat], avatar, flag);
+
+        public void SetBadgeFrame(int seat, string frame) => badges[seat].SetFrame(frame);
 
         /// <summary>A short message in the top banner (e.g. "Connection lost - reconnecting..."); empty text shows the turn again.</summary>
         public void SetStatus(string text)
@@ -469,6 +505,7 @@ namespace Ludo.Game
             }
             ShowPlayAgain(true);
             resultPanel.SetActive(true);
+            Engagement.MatchFinished(online != null ? online.Result == ResultKind.Win : winnerIsMe);
             AdsService.NotifyGameFinished();     // counts toward "an ad is due" (the ad itself only ever comes AFTER this screen)
             AudioService.Play(online != null && online.Result != ResultKind.Win ? SfxId.Error : SfxId.Win);
             AudioService.DuckMusic(3f);          // let the jingle be heard over the music
@@ -495,6 +532,9 @@ namespace Ludo.Game
             {
                 resultTitle.text = message;
                 UseOnlineLayout(false);
+                // nobody won: no trophy and no empty winner picture (only Main Menu follows, which reloads the scene)
+                if (trophyRt != null) trophyRt.gameObject.SetActive(false);
+                if (podiumRt != null) podiumRt.gameObject.SetActive(false);
             }
             ShowPlayAgain(false);                    // the room is gone: nothing to play again with
             resultPanel.SetActive(true);
@@ -549,11 +589,73 @@ namespace Ludo.Game
 
         void ShowPlayAgain(bool possible)
         {
-            if (playAgainButton != null) playAgainButton.SetActive(possible);
-            if (playAgainLabel != null) playAgainLabel.text = GameSession.IsOnline ? "Rematch" : "Play Again";
+            if (playAgainButton != null) playAgainButton.SetActive(possible && !GameSession.Knockout);     // the next round starts from Events
+            if (playAgainLabel != null) playAgainLabel.text = !GameSession.IsOnline ? "Play Again" : GameSession.RankedMatch ? "Find New Match" : "Rematch";
         }
 
-        public void HideResult() => resultPanel.SetActive(false);
+        public void HideResult()
+        {
+            resultPanel.SetActive(false);
+            if (awardText != null) awardText.gameObject.SetActive(false);
+            if (shareButton != null) shareButton.gameObject.SetActive(false);
+        }
+
+        // ---------- end-of-match titles and Share ----------
+
+        TMP_Text awardText;
+        Button shareButton;
+        string shareLine = "";
+
+        /// <summary>Under the result: who was the Hunter, who was Lucky, and a button to tell friends.</summary>
+        public void ShowAwards(string awards, string winnerName)
+        {
+            shareLine = winnerName + " won our Ludo Fight match!" + (awards.Length > 0 ? "\n" + awards : "");
+            if (playAgainRt == null || menuRt == null || resultTitle == null) return;
+            bool online = summary != null;
+            if (awardText == null)
+            {
+                awardText = Instantiate(resultTitle, resultTitle.transform.parent);
+                awardText.name = "Awards";
+                awardText.enableAutoSizing = false;
+                awardText.alignment = TextAlignmentOptions.Center;
+                awardText.color = Color.white;
+            }
+            awardText.fontSize = 40f;
+            awardText.text = awards;
+            awardText.gameObject.SetActive(!online && awards.Length > 0);          // online the reward card fills that space
+            var title = (RectTransform)resultTitle.transform;
+            var rt = awardText.rectTransform;
+            rt.anchorMin = title.anchorMin; rt.anchorMax = title.anchorMax; rt.pivot = title.pivot;
+            rt.sizeDelta = new Vector2(900f, 150f);
+            rt.anchoredPosition = title.anchoredPosition + new Vector2(0f, -130f);
+
+            if (GameSession.ShareText == null) return;
+            if (shareButton == null)
+            {
+                var copy = Instantiate(menuRt.gameObject, menuRt.parent);
+                copy.name = "ShareButton";
+                shareButton = copy.GetComponent<Button>();
+                shareButton.onClick = new Button.ButtonClickedEvent();
+                shareButton.onClick.AddListener(() => GameSession.ShareText?.Invoke(shareLine));
+                var label = copy.transform.Find("Label");
+                if (label != null)
+                {
+                    var text = label.GetComponent<TMP_Text>();
+                    text.text = "Share";
+                    text.alignment = TextAlignmentOptions.Center;          // no icon on this one, so use the whole button
+                    var box = text.rectTransform;
+                    box.anchorMin = Vector2.zero; box.anchorMax = Vector2.one;
+                    box.offsetMin = box.offsetMax = Vector2.zero;
+                }
+                var icon = copy.transform.Find("Icon");
+                if (icon != null) icon.gameObject.SetActive(false);
+            }
+            var share = (RectTransform)shareButton.transform;
+            share.sizeDelta = new Vector2(300f, 110f);
+            // beside the winner's picture: under the buttons there is no room above the banner ad
+            share.anchoredPosition = new Vector2(340f, podiumRt != null ? podiumRt.anchoredPosition.y : 230f);
+            shareButton.gameObject.SetActive(true);
+        }
 
         void ShowResultFlag(Sprite flag)
         {
@@ -580,6 +682,19 @@ namespace Ludo.Game
         public void RestartGame()
         {
             if (leaving) return;
+            if (GameSession.IsOnline && GameSession.RankedMatch)
+            {
+                // ranked: leave this room and search again for the same kind of table
+                RunAfterPossibleAd(() =>
+                {
+                    Time.timeScale = 1f;
+                    GameSession.LeaveOnline?.Invoke();
+                    GameSession.ClearOnline();
+                    GameSession.FindNewMatch = true;
+                    SceneLoader.Load(SceneLoader.Menu);
+                });
+                return;
+            }
             if (GameSession.IsOnline)
             {
                 // rematch: back to the waiting room with the same people (the room and the voice chat stay open)
@@ -621,7 +736,62 @@ namespace Ludo.Game
         {
             if (!resultPanel.activeSelf) { next(); return; }
             leaving = true;
-            AdsService.ShowInterstitialIfDue(() => { leaving = false; next(); });
+            System.Action done = () => { leaving = false; next(); };
+            if (AdsService.CoinAdOfferDue) OfferCoinAd(done);
+            else AdsService.ShowInterstitialIfDue(done);
+        }
+
+        GameObject coinOffer;                           // "watch a short ad for coins?" over the result screen
+        System.Action declineCoinOffer;
+
+        /// <summary>Ask before the coins ad: it only plays if the player says yes.</summary>
+        void OfferCoinAd(System.Action done)
+        {
+            var shade = new GameObject("CoinOffer", typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)shade.transform;
+            rt.SetParent(resultPanel.transform, false);
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(0f, -400f);
+            rt.offsetMax = new Vector2(0f, 400f);
+            shade.GetComponent<Image>().color = new Color(0.02f, 0.05f, 0.18f, 0.995f);
+            coinOffer = shade;
+
+            var title = Instantiate(resultTitle, rt);
+            title.gameObject.SetActive(true);
+            title.text = "Watch a short ad for +" + AdsService.CoinAdReward + " coins";
+            title.enableAutoSizing = true;
+            title.fontSizeMin = 40f;
+            title.fontSizeMax = 72f;
+            title.enableWordWrapping = true;
+            Centre(title.rectTransform, 260f, new Vector2(900f, 300f));
+
+            System.Action close = () => { coinOffer = null; declineCoinOffer = null; Destroy(shade); };
+            declineCoinOffer = () => { close(); AdsService.SkipCoinAd(); done(); };
+            OfferButton(rt, "Watch ad", -60f, () => { close(); AdsService.ShowCoinAd(done); });
+            OfferButton(rt, "No thanks", -220f, () => declineCoinOffer?.Invoke());
+        }
+
+        void OfferButton(RectTransform parent, string label, float y, UnityEngine.Events.UnityAction press)
+        {
+            var copy = Instantiate(menuRt.gameObject, parent);
+            copy.SetActive(true);
+            var button = copy.GetComponent<Button>();
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(press);
+            button.interactable = true;
+            var icon = copy.transform.Find("Icon");           // the copied button's house picture means nothing here
+            if (icon != null) icon.gameObject.SetActive(false);
+            var text = copy.GetComponentInChildren<TMP_Text>(true);
+            if (text != null) text.text = label;
+            Centre((RectTransform)copy.transform, y, menuRt.rect.size);
+        }
+
+        static void Centre(RectTransform rt, float y, Vector2 size)
+        {
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, y);
+            rt.sizeDelta = size;
         }
     }
 }

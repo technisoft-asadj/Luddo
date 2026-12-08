@@ -18,6 +18,7 @@ namespace Ludo.Game
         public int onlineAvatar;
         public string onlineId;        // the player's online ID (to know who is talking in voice chat)
         public string diceSkin;           // the dice design this player throws with ("" = the one chosen on this phone)
+        public string look;            // collectables this player wears (see Ludo.Core.Looks); online: from their own room data
         public string onlineCountry;   // ISO code of the country the player chose ("" = none): shown as a flag
 
         public static PlayerSlot Human => new PlayerSlot();

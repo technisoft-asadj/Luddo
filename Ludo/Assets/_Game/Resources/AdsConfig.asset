@@ -19,6 +19,11 @@ MonoBehaviour:
   androidBannerId: ca-app-pub-2502837360597894/4656843499
   androidRewardedId: ca-app-pub-2502837360597894/7946893802
   androidAppOpenId: ca-app-pub-2502837360597894/8062443874
+  androidRewardedInterstitialId: ca-app-pub-2502837360597894/1451840430
+  androidNativeId: ca-app-pub-2502837360597894/6934559417
+  showCoinAd: 1
+  coinAdReward: 100
+  showNativeAd: 1
   showAppOpenAd: 1
   appOpenMinAwaySeconds: 30
   appOpenMinSecondsBetween: 180

@@ -49,6 +49,9 @@ namespace Ludo.Core
                 State.StartProgressAtReset = Board.StartProgress;     // Blitz: every pawn starts on its start cell
                 State.Reset();
             }
+            for (int p = 0; p < State.PlayerCount; p++)
+                for (int t = 0; t < config.PawnsAlreadyHome && t < Board.TokensPerPlayer - 1; t++)
+                    State.SetProgress(p, Board.TokensPerPlayer - 1 - t, Board.FinishProgress);
         }
 
         /// <summary>

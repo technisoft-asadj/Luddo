@@ -15,6 +15,7 @@ namespace Ludo.Game
 
         SpriteRenderer sprite;
         SpriteRenderer shadow, outline, gloss;     // untinted layers around the coloured body
+        SpriteRenderer hat;                        // the owner's pawn style (star, halo, crown), if any
         Vector3 baseScale = Vector3.one;
         float factor = 1f;          // 1 = alone on its spot, smaller when tokens share a spot
         bool selectable;            // true while the player may tap this token
@@ -35,6 +36,19 @@ namespace Ludo.Game
             baseScale = transform.localScale;
         }
 
+        /// <summary>Put the owner's pawn style on top. Only a picture.</summary>
+        public void Wear(string style)
+        {
+            if (style == "plain" || sprite.sprite == null) return;
+            var art = style == "crown" ? LookArt.Crown : style == "halo" ? LookArt.Ring : LookArt.Star;
+            hat = Layer("Style", art);
+            var body = sprite.sprite.bounds;
+            float width = body.size.x * (style == "halo" ? 0.7f : style == "crown" ? 0.62f : 0.5f) / art.bounds.size.x;
+            hat.transform.localScale = new Vector3(width, style == "halo" ? width * 0.4f : width, 1f);
+            hat.transform.localPosition = new Vector3(0f, style == "star" ? body.center.y - body.extents.y * 0.3f : body.max.y, 0f);
+            hat.color = style == "star" ? Color.white : new Color(1f, 0.84f, 0.2f);
+        }
+
         SpriteRenderer Layer(string layerName, Sprite art)
         {
             if (art == null) return null;
@@ -53,6 +67,7 @@ namespace Ludo.Game
             if (shadow != null) shadow.sortingOrder = order - 3;
             if (outline != null) outline.sortingOrder = order - 2;
             if (gloss != null) gloss.sortingOrder = order + 1;
+            if (hat != null) hat.sortingOrder = order + 2;
             if (selectable) ApplyScale(1f + 0.12f * Mathf.Sin(Time.time * 9f));   // pulse = "tap me"
         }
 
@@ -85,6 +100,23 @@ namespace Ludo.Game
         public IEnumerator Hop(Vector3 to, float seconds)
         {
             yield return Slide(to, seconds, 0.6f);
+        }
+
+        /// <summary>The winner's pawns celebrate: jump, spin or a wave running through them.</summary>
+        public IEnumerator Dance(string dance, float delay)
+        {
+            Vector3 from = transform.position;
+            if (dance == "wave") yield return new WaitForSeconds(delay);
+            const float seconds = 1.5f;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                float hop = Mathf.Abs(Mathf.Sin(t / seconds * Mathf.PI * 3f));
+                transform.position = from + new Vector3(0f, hop * (dance == "spin" ? 0.25f : 0.6f), 0f);
+                if (dance == "spin") transform.rotation = Quaternion.Euler(0f, t / seconds * 1080f, 0f);
+                yield return null;
+            }
+            transform.rotation = Quaternion.identity;
+            transform.position = from;
         }
 
         IEnumerator Slide(Vector3 to, float seconds, float arcHeight)

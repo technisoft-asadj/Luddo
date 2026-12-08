@@ -105,6 +105,8 @@ namespace Ludo.Core
         public int LevelBefore, LevelAfter;
         public int Coins;
         public int WeeklyPoints;
+        public int Streak;                      // ranked wins in a row including this one
+        public int StreakCoins, BreakerCoins;   // already inside Coins
 
         public int AdBonusRank;                 // extra Rank Points the ad would give (0 = no offer)
         public bool AdBonusClaimed;             // already added: the ad cannot be offered again for this match

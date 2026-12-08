@@ -58,6 +58,10 @@ namespace Ludo.Game
             SpeakingProbe = null;
             Settler = null;
             ReturnToRoom = false;
+            RankedMatch = false;
+            FindNewMatch = false;
+            Knockout = false;
+            TwoPawns = false;
             PlayerCount = 4;
             Mode = Ludo.Core.GameMode.Classic;
             LocalPartner = 0;
@@ -68,6 +72,9 @@ namespace Ludo.Game
         }
 
         public static bool IsConfigured { get; private set; }
+
+        /// <summary>This offline match is a knockout round / a two-pawn weekend game. Set after configuring; every other setup clears them.</summary>
+        public static bool Knockout, TwoPawns;
 
         /// <summary>For analytics only: "offline", "online" (Quick Match) or "private" (a room with a code). Set by the code that starts the match.</summary>
         public static string MatchType = Ludo.Services.GameAnalytics.TypeOffline;
@@ -143,6 +150,7 @@ namespace Ludo.Game
         public static void ConfigureLocal(int players)
         {
             Link = null;
+            Knockout = TwoPawns = false;
             PlayerCount = players;
             Slots = new PlayerSlot[players];
             for (int i = 0; i < players; i++) Slots[i] = PlayerSlot.Human;
@@ -165,6 +173,7 @@ namespace Ludo.Game
         public static void ConfigureVsAi(int opponents, AiDifficulty level)
         {
             Link = null;
+            Knockout = TwoPawns = false;
             profileOf = null;
             PlayerCount = 1 + opponents;
             Slots = new PlayerSlot[PlayerCount];
@@ -197,12 +206,26 @@ namespace Ludo.Game
         /// <summary>Rematch: the menu should open straight on the waiting room (the room and the voice chat are still running).</summary>
         public static bool ReturnToRoom;
 
+        /// <summary>The online match on screen is ranked (set by the online code): it offers a new search instead of a rematch.</summary>
+        public static bool RankedMatch;
+
+        /// <summary>The menu should open straight on a new Quick Match search with the same table.</summary>
+        public static bool FindNewMatch;
+
+        /// <summary>Opens the phone's share sheet with this text (set by the online code).</summary>
+        public static System.Action<string> ShareText;
+
+        /// <summary>Online: somebody was captured - (was it by me, the victim's online ID or "", the capturer's online ID or "").
+        /// Set by the reaction layer.</summary>
+        public static System.Action<bool, string, string> Captured;
+
         /// <summary>Asks the voice chat "is the player with this online ID talking right now?" (set by the online code).</summary>
         public static System.Func<string, bool> SpeakingProbe;
 
         /// <summary>An online match: the seating plan came from the room; the phone that hosts the room rolls the dice.</summary>
         public static void ConfigureOnline(IMatchLink link, PlayerSlot[] seats, Ludo.Core.GameMode mode = Ludo.Core.GameMode.Classic)
         {
+            Knockout = TwoPawns = false;
             Link = link;
             Mode = mode;
             PlayerCount = seats.Length;
@@ -214,6 +237,7 @@ namespace Ludo.Game
         public static void ClearOnline()
         {
             Link = null;
+            RankedMatch = false;
             LeaveOnline = null;
             SpeakingProbe = null;
             Settler = null;

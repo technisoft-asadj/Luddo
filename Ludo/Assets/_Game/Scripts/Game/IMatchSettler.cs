@@ -15,6 +15,9 @@ namespace Ludo.Game
         /// <summary>This phone's player left or dropped out before the end. Null when nothing is charged (a friendly game).</summary>
         MatchSummary Left(ResultKind kind);
 
+        /// <summary>Coins earned inside the match (revenge). They are paid with the result.</summary>
+        void AddBonusCoins(int coins);
+
         /// <summary>Nobody can tell who is at fault: nothing changes for anybody.</summary>
         void Void();
 

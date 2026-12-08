@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Unity.Services.Leaderboards;
+using Unity.Services.Leaderboards.Exceptions;
 using UnityEngine;
 
 namespace Ludo.Online
@@ -29,7 +30,7 @@ namespace Ludo.Online
     public static class LeaderboardService
     {
         public static string RatingBoard => OnlineConfig.Load()?.ratingBoardId ?? "ludovibe_rating";
-        public static string WeeklyBoard => OnlineConfig.Load()?.weeklyBoardId ?? "ludovibe_weekly";
+        public static string WeeklyBoard => OnlineConfig.Load()?.weeklyBoardId ?? "ludofight_cup";
 
         public static string LastError { get; private set; } = "";
 
@@ -62,6 +63,10 @@ namespace Ludo.Online
                 var rows = new List<BoardRow>();
                 foreach (var e in page.Results) rows.Add(Convert(e));
                 return rows;
+            }
+            catch (LeaderboardsException e) when (e.Reason == LeaderboardsExceptionReason.ScoreSubmissionRequired)
+            {
+                return new List<BoardRow>();        // a grouped board: no score this week yet, so no group to show
             }
             catch (Exception e)
             {
